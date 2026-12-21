@@ -167,7 +167,7 @@ model/check_float.py checks it against a separate float version of the ddc.
 | tb_nco_mixer     | 11392 samples: random, every table entry at +max and -max, dc lo, negative freq |
 | tb_cic_decim     | 549 outputs: random, worst case growth both signs, step, at R = 16/32/64 |
 | tb_comp_fir      | 1696 outputs: random, impulses (output = the coefs), saturation both ways, dc |
-| tb_ddc_core      | 460 outputs: two tone + noise at all 3 R incl. negative nco, random |
+| tb_ddc_core      | 460 outputs: two tone + noise at all 3 R incl. negative nco, random. handshake checker on every link, coverage has to be 100%, resets on a full chain |
 | tb_tone_source   | 5000 samples, SRC_EN toggling, ready drops |
 | tb_async_fifo    | 8 deep, 5 clock ratios, random traffic vs a queue, writes while full, reads while empty, pointers move one bit at a time |
 | tb_cfg_cdc       | 400 random settings at 4 clock ratios, whole and not too early, CLEAR resets both fifo sides |
@@ -183,7 +183,7 @@ unaccepted samples, and both blocks' output-full backpressure removed all
 make the tbs fail. (the backpressure mutants only died after the long
 stalls were added.)
 
-All 10 pass in Vivado 2019.2 xsim and in Verilator 5.020.
+All 10 pass in Vivado 2019.2 xsim and in Verilator 5.054.
 
 ## board plan (no extra hardware)
 
@@ -209,10 +209,11 @@ All 10 pass in Vivado 2019.2 xsim and in Verilator 5.020.
 - ~~board run of host/board_test.py --all~~ done Dec 21: bit exact at all 3 R.
 - ~~xsim, timing, report_cdc and a board run for the two clock version~~ done
   Dec 21: 10/10, WNS +0.231 ns, bit exact on the board.
-- report_cdc flags 2 things to clean up: ASYNC_REG is missing on the uart rx
-  synchronizer, and it doesn't recognize how CLEAR crosses (it's held still by
-  the handshake like the settings, but it goes through an AND gate instead of
-  a clock enable).
-- SVA protocol assertions between the ddc stages and covergroups, like the
-  aes repo has.
+- report_cdc on that build flagged 2 things, both changed since and waiting on a
+  new build: ASYNC_REG was missing on the uart rx synchronizer, and CLEAR
+  crossed through an AND gate that it didn't recognize. CLEAR is now grabbed on
+  one clock with the settings.
+- ~~SVA protocol assertions between the ddc stages and covergroups, like the
+  aes repo has~~ done, tb/axis_check.sv and tb_ddc_core.
+- fmax sweep of ddc_core, vivado/fmax_sweep.tcl. not run yet.
 - xadc path.

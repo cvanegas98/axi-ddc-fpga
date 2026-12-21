@@ -85,6 +85,11 @@ it on every push.
 - **tb_comp_fir**: random, impulses (the output is the coefficients), an
   input built from the coefficient signs that saturates both directions, dc.
 - **tb_ddc_core**: the whole chain with two tones + noise at all three R.
+  tb/axis_check.sv sits on every link between the blocks and checks the
+  valid/ready rules on every clock (valid stays up and data holds still until
+  it's taken, valid is low in reset). a covergroup makes sure the run got into
+  the hard cases, like a stall that backs up through all three blocks to the
+  input, and the tb fails under 100%. every reset hits a chain that's full.
 - **tb_tone_source**: 5000 samples vs the model with SRC_EN switching off
   and on in the middle.
 - **tb_async_fifo**: random reads and writes vs a queue at 5 clock ratios,
@@ -106,8 +111,8 @@ The datapath tbs randomly drop valid and ready, and sometimes hold ready low for
 50-200 clocks so a finished output has to wait past the next one. Without
 the long holds, deleting the output-full backpressure in the cic or fir
 still passed - with them, it fails. Rounding, saturation and handshake
-mutants were all checked to fail the tbs, and so were 29 more in the
-clock crossings, registers, tone source, bridge and the fifo's backpressure.
+mutants were all checked to fail the tbs, and so were 39 more in the
+stream handshakes, clock crossings, registers, tone source, bridge and the fifo's backpressure.
 Two of those (settings grabbed too early) got past tb_cfg_cdc at first, so it
 has a check for that now. A sim can't show real metastability, that part is
 on the two flop synchronizers, the timing constraints and vivado's
@@ -158,7 +163,7 @@ sims, gui: Tools > Run Tcl Script on vivado/create_project.tcl, then Run
 Simulation (default top is tb_ddc_core, every tb is in sim_1 and self
 checking). terminal: `vivado -mode batch -source vivado/run_all_tbs.tcl`
 runs all ten and prints PASS/FAIL for each. `bash scripts/run_verilator.sh`
-does the same in verilator 5, and github actions runs it on every push.
+does the same in verilator (5.054 or newer), and github actions runs it on every push.
 
 board:
 
