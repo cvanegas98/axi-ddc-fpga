@@ -97,7 +97,8 @@ state on an accepted sample, so stalling anything anywhere changes when
 samples come out but never what they are. that's the property the board
 test leans on: the capture fifo fills, stalls the whole chain back to the
 tone source, and the pc reads samples out at serial speed - and they still
-match the model bit for bit. (tb_ddc_uart_top does this with a 16 deep fifo.)
+match the model bit for bit. (tb_ddc_uart_top does this with a 16 deep fifo, and the board test reads 5000
+samples through the 4096 deep one.)
 
 - nco_mixer: 3 stage pipeline, one shared enable (`!m_tvalid || m_tready`).
 - cic_decim: only blocks the one input in R that produces an output, and
@@ -145,8 +146,7 @@ unaccepted samples, and both blocks' output-full backpressure removed all
 make the tbs fail. (the backpressure mutants only died after the long
 stalls were added.)
 
-All 9 pass in Verilator 5.020. The first five also passed in Vivado 2019.2
-xsim on Dec 21, before the four newer tbs and the 16 deep fifo were added.
+All 9 pass in Vivado 2019.2 xsim and in Verilator 5.020.
 
 ## board plan (no extra hardware)
 

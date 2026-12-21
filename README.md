@@ -21,7 +21,7 @@ itself the same way over serial with an on chip test signal.
 | response | flat to +-0.011 dB across the passband at every R, FIR stopband 87 dB, worst alias 63 dB down |
 | verified against | a bit exact python model (ints only), per block vectors + whole chain + board level |
 | verification | self checking tb for every block in this repo (the uart rx/tx tbs are in the [aes repo](https://github.com/cvanegas98/aes128-axi-fpga)), randomized valid/ready stalls incl. long holds, spot mutation tested |
-| on hardware | two tone on chip source -> ddc -> 4096 sample capture fifo -> serial: first 1024 samples at each of R = 16/32/64 bit exact vs the model, 0 mismatches |
+| on hardware | two tone on chip source -> ddc -> 4096 sample capture fifo -> serial: 5000 samples at each of R = 16/32/64 bit exact vs the model, 0 mismatches, including the ones made after the full fifo stalled the ddc |
 | area | whole board design post route: 1410 LUT (6.8%), 48 LUTRAM, 1584 FF (3.8%), 10 BRAM (20%), 5 DSP (5.6%) |
 | timing | closes at 100 MHz: WNS +0.591 ns, WHS +0.091 ns, 0 failing endpoints |
 
@@ -98,6 +98,12 @@ model/analyze.py measures these from the model and saves the plots:
 
 ![whole chain frequency response](docs/response.png)
 
+captured on the board, R = 16, 5000 samples read back over serial:
+
+![two tone test captured on the board](docs/board_capture_R16.png)
+
+the same test in the python model:
+
 ![two tone test in the python model](docs/model_two_tone.png)
 
 - docs/response.png: whole chain response at R = 16/32/64. passband flat to
@@ -139,10 +145,10 @@ board:
     python host/board_test.py COM5 --all --plot
 
 result on my board (Dec 21): ID reads back, config reads back, the fifo
-fills to 4096, and the first 1024 samples at each of R = 16, 32 and 64 match
-the model bit for bit. the script reads 5000 by default now, so it also
-checks samples made after the fifo filled and stalled the ddc. the plots land
-in docs/board_capture_R16/32/64.png.
+fills to 4096 and stalls the ddc, and 5000 samples at each of R = 16, 32 and
+64 match the model bit for bit. the last 904 of those were made after the
+stall. the plots land in docs/board_capture_R16/32/64.png. (at R = 64 tone A
+is outside the usable passband, so it's supposed to come out smaller there.)
 
 leds: U16 (led0) heartbeat, E19 (led1) SRC_EN, U19 (led2) capture fifo
 full, led3-15 the fifo count in binary - after a run the fifo is full at
