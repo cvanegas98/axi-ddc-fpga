@@ -164,7 +164,7 @@ All 5 pass in Vivado 2019.2 xsim and in Verilator 5.020.
 
 - ~~xsim run of all 5 tbs, synth + timing at 100 MHz~~ done Dec 21: all 5
   pass in xsim, timing met (WNS +0.591 ns), numbers in the README.
-- board run of host/board_test.py --all.
+- ~~board run of host/board_test.py --all~~ done Dec 21: bit exact at all 3 R.
 - SVA protocol assertions on the stream interfaces and covergroups, like the
   aes repo has.
 - xadc path.

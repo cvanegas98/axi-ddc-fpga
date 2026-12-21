@@ -106,8 +106,9 @@ def save_plot(words, log2r, f_nco, f_a, f_b):
     plt.title("captured on the board: nco %.4g MHz, A %.4g MHz, B %.4g MHz, R=%d"
               % (f_nco / 1e6, f_a / 1e6, f_b / 1e6, 1 << log2r))
     plt.tight_layout()
-    plt.savefig("board_capture.png", dpi=110)
-    print("  saved board_capture.png")
+    name = "board_capture_R%d.png" % (1 << log2r)
+    plt.savefig(name, dpi=110)
+    print("  saved " + name)
 
 
 def main():
