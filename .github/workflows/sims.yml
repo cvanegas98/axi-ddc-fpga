@@ -1,0 +1,32 @@
+# runs every testbench in verilator on each push. also regenerates the rom
+# tables and vectors from the model and fails if they don't match what's
+# committed, so the vectors can't drift away from model/ddc_model.py.
+
+name: sims
+
+on: [push, pull_request]
+
+jobs:
+  verilator:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: install
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y verilator
+          pip install numpy
+
+      - name: model -> tables + vectors, must match the repo
+        run: |
+          python model/make_tables.py
+          python model/gen_vectors.py
+          git diff --exit-code
+
+      - name: run all testbenches
+        run: bash scripts/run_verilator.sh
