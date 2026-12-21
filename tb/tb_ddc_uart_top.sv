@@ -6,12 +6,14 @@
 // file, not built out of the design's own uart_rx/uart_tx, so a shared
 // mistake can't cancel out.
 //
-//   1. ID reads back 0xDDC00100
+//   1. ID reads back 0xDDC00200
 //   2. config writes read back, LOG2R ignores an illegal value (7)
 //   3. CLEAR + SRC_EN, wait for the capture fifo to fill and stall the whole
 //      chain, then read 64 samples. the fifo is only 16 deep here, so 48 of
 //      them were made after a stall, and they still have to match the model
 //   4. CLEAR again, the first 8 come out the same again (repeatable)
+//   5. 40 more CLEARs with the fifo full, clocks at a random phase each time
+//   6. CLEAR with SRC_EN off leaves the fifo empty
 //
 // xsim (from the repo root, vector + .mem files must be in the run dir):
 //   xvlog -sv rtl/*.sv rtl/uart/*.sv tb/tb_ddc_uart_top.sv
@@ -23,6 +25,7 @@
 module tb_ddc_uart_top;
 
     localparam int CPB = 16;
+    localparam real BIT = CPB * 16.74;   // ns, the uart is on clk_gen's sim clock
     localparam int CAP = 16;       // capture fifo depth, 4096 on the board
 
     logic clk = 0;
@@ -38,13 +41,13 @@ module tb_ddc_uart_top;
     // ---- 8N1 bit banging ----
     task automatic send_byte(input logic [7:0] b);
         RsRx = 0;                              // start
-        repeat (CPB) @(posedge clk);
+        #(BIT);
         for (int k = 0; k < 8; k++) begin      // lsb first
             RsRx = b[k];
-            repeat (CPB) @(posedge clk);
+            #(BIT);
         end
         RsRx = 1;                              // stop
-        repeat (CPB) @(posedge clk);
+        #(BIT);
     endtask
 
     task automatic recv_byte(output logic [7:0] b);
@@ -59,12 +62,12 @@ module tb_ddc_uart_top;
                 return;
             end
         end
-        repeat (CPB / 2) @(posedge clk);      // middle of the start bit
+        #(BIT / 2);      // middle of the start bit
         for (int k = 0; k < 8; k++) begin
-            repeat (CPB) @(posedge clk);
+            #(BIT);
             b[k] = RsTx;
         end
-        repeat (CPB) @(posedge clk);
+        #(BIT);
         if (RsTx !== 1'b1) begin
             $display("FAIL bad stop bit");
             errors++;
@@ -108,13 +111,12 @@ module tb_ddc_uart_top;
         for (int k = 0; k < 64; k++) void'($fscanf(fd, "%h\n", want[k]));
         $fclose(fd);
 
-        repeat (10) @(posedge clk);
-        btnC = 0;
-        repeat (10) @(posedge clk);
+        #200 btnC = 0;
+        #200;
 
         // 1
         reg_read(8'h00, d);
-        check("ID", d, 32'hDDC0_0100);
+        check("ID", d, 32'hDDC0_0200);
         reg_read(8'h0C, d);
         check("LOG2R reset value", d, 5);
 
@@ -152,6 +154,26 @@ module tb_ddc_uart_top;
             reg_read(8'h1C, d);
             check($sformatf("sample %0d after 2nd clear", k), d, want[k]);
         end
+
+        // 5. CLEAR over and over with the fifo full, at whatever phase the two
+        //    clocks happen to be in. an old sample left in the fifo or a
+        //    pointer that's off by one shows up in the first few
+        for (int t = 0; t < 40; t++) begin : clears
+            int gap;
+            gap = $urandom_range(0, 40);
+            #(gap);
+            reg_write(8'h04, 32'h3);
+            for (int k = 0; k < 3; k++) begin
+                reg_read(8'h1C, d);
+                check($sformatf("clear %0d sample %0d", t, k), d, want[k]);
+            end
+        end
+
+        // 6. source off
+        reg_write(8'h04, 32'h1);             // CLEAR with SRC_EN off
+        #5000;
+        reg_read(8'h18, d); check("CAP_COUNT, source off", d, 0);
+        reg_read(8'h1C, d); check("CAP_DATA, source off", d, 0);
 
         if (errors == 0) $display("PASS tb_ddc_uart_top");
         else             $display("FAIL tb_ddc_uart_top: %0d errors", errors);

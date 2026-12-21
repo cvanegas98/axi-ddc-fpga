@@ -4,7 +4,7 @@
 // here the master is slow on purpose, and AW and W show up in any order.
 //
 // xsim (from the repo root):
-//   xvlog -sv rtl/ddc_regs.sv rtl/sync_fifo.sv tb/tb_ddc_regs.sv
+//   xvlog -sv rtl/ddc_regs.sv rtl/async_fifo.sv tb/tb_ddc_regs.sv
 //   xelab tb_ddc_regs -s regs_sim
 //   xsim regs_sim -R
 
@@ -26,7 +26,7 @@ module tb_ddc_regs;
     logic        s_axi_arvalid = 0, s_axi_arready;
     logic        s_axi_rvalid, s_axi_rready = 0;
 
-    logic        clear, src_en, cap_empty, cap_rd;
+    logic        cfg_send, cfg_busy, clear, src_en, cap_empty, cap_rd;
     logic [31:0] nco_inc, src_inc_a, src_inc_b, cap_dout;
     logic [2:0]  log2r;
     logic [12:0] cap_count;
@@ -36,15 +36,31 @@ module tb_ddc_regs;
     logic        fifo_wr = 0, fifo_full;
     logic [31:0] fifo_din = 0;
     logic [3:0]  fifo_count;
-    sync_fifo #(.W(32), .DEPTH(8)) u_fifo (
-        .clk, .rst, .wr_en(fifo_wr), .din(fifo_din), .full(fifo_full),
-        .rd_en(cap_rd), .dout(cap_dout), .empty(cap_empty), .count(fifo_count)
+    async_fifo #(.W(32), .DEPTH(8)) u_fifo (      // same clock on both sides here
+        .wclk(clk), .wrst(rst), .wr_en(fifo_wr), .din(fifo_din), .full(fifo_full),
+        .rclk(clk), .rrst(rst), .rd_en(cap_rd), .dout(cap_dout),
+        .empty(cap_empty), .rcount(fifo_count)
     );
     assign cap_count = 13'(fifo_count);
 
-    int errors = 0, n_clear = 0;
+    int errors = 0, n_send = 0;
 
-    always @(posedge clk) if (clear) n_clear++;
+    // stands in for cfg_cdc: busy for 20 clocks after every send, and none of
+    // the settings are allowed to move during that
+    int busy_cnt = 0;
+    assign cfg_busy = cfg_send || (busy_cnt != 0);
+    always @(posedge clk) begin
+        if (cfg_send) begin
+            n_send++;
+            busy_cnt <= 20;
+        end else if (busy_cnt != 0) begin
+            busy_cnt <= busy_cnt - 1;
+        end
+    end
+
+    a_cfg_still: assert property (@(posedge clk) disable iff (rst)
+        cfg_busy |=> $stable({clear, src_en, log2r, nco_inc, src_inc_a, src_inc_b}))
+        else begin $display("FAIL settings moved while they were crossing"); errors++; end
 
     // ---- axi rules: a response waits, unchanged, until it's taken ----
     a_b_held: assert property (@(posedge clk) disable iff (rst)
@@ -138,6 +154,8 @@ module tb_ddc_regs;
         fifo_din = d; fifo_wr = 1;
         @(posedge clk); #1;
         fifo_wr = 0;
+        repeat (4) @(posedge clk);       // time to get through the synchronizer
+        #1;
     endtask
 
     logic [31:0] v, a, b;
@@ -147,7 +165,7 @@ module tb_ddc_regs;
         #1 rst = 0;
 
         // reset values
-        check_reg("ID",             5'h00, 32'hDDC0_0100);
+        check_reg("ID",             5'h00, 32'hDDC0_0200);
         check_reg("CTRL reset",     5'h04, 0);
         check_reg("NCO_INC reset",  5'h08, 0);
         check_reg("LOG2R reset",    5'h0C, 5);
@@ -176,18 +194,22 @@ module tb_ddc_regs;
         axi_write(5'h0C, 7);      check_reg("LOG2R after 7",  5'h0C, 6);
         axi_write(5'h0C, 32'h14); check_reg("LOG2R after 14h", 5'h0C, 6);
 
-        // CLEAR is one clock and reads back 0, SRC_EN stays
-        n_clear = 0;
+        // a CTRL write sends once. CLEAR reads back 0, SRC_EN stays
+        check("no sends yet", n_send, 0);
         axi_write(5'h04, 32'h3);
+        axi_write(5'h08, 32'h55);            // has to wait for busy
         check_reg("CTRL", 5'h04, 32'h2);
-        check("clear pulse length", n_clear, 1);
+        check("one send", n_send, 1);
+        check("clear wire", 32'(clear), 1);
         check("src_en wire", 32'(src_en), 1);
         axi_write(5'h04, 32'h0);
+        repeat (3) @(posedge clk);
+        check("clear off", 32'(clear), 0);
         check("src_en off", 32'(src_en), 0);
-        check("no clear on 0", n_clear, 1);
+        check("two sends", n_send, 2);
 
         // writes to read only registers go nowhere
-        axi_write(5'h00, 32'hffff_ffff); check_reg("ID after write", 5'h00, 32'hDDC0_0100);
+        axi_write(5'h00, 32'hffff_ffff); check_reg("ID after write", 5'h00, 32'hDDC0_0200);
         axi_write(5'h18, 32'hffff_ffff); check_reg("CAP_COUNT after write", 5'h18, 0);
 
         // CAP_DATA pops exactly one per read, and reads 0 once it's empty

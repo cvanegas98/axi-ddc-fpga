@@ -1,9 +1,11 @@
 // AXI4-Lite register block for the ddc and the board's test hooks.
 //
-//   0x00 ID         ro  0xDDC00100
-//   0x04 CTRL       rw  bit0 CLEAR (write 1 = one clock reset pulse to the
-//                       datapath, source and capture fifo, reads 0)
+//   0x00 ID         ro  0xDDC00200
+//   0x04 CTRL       rw  bit0 CLEAR (write 1 = reset the datapath, source and
+//                       capture fifo, reads 0)
 //                       bit1 SRC_EN (tone source runs)
+//                       any write here also sends all the settings below to
+//                       the ddc. until then they just sit here
 //   0x08 NCO_INC    rw  nco phase step, f = NCO_INC * 100 MHz / 2^32
 //   0x0C LOG2R      rw  cic decimation, 4/5/6 = R 16/32/64. any other value
 //                       is ignored and the old one kept. resets to 5.
@@ -17,6 +19,10 @@
 // writes take aw and w together (ready goes up once both are valid), reads
 // answer one clock after the address is taken so CAP_DATA can come out of
 // block ram.
+//
+// this whole block is on the 60 MHz register clock, the ddc is on 100 MHz.
+// cfg_cdc carries the settings over. cfg_busy holds off new writes while it
+// does, because the settings can't move during that.
 
 `timescale 1ns / 1ps
 
@@ -42,7 +48,9 @@ module ddc_regs (
     output logic        s_axi_rvalid,
     input  logic        s_axi_rready,
 
-    output logic        clear,
+    output logic        cfg_send,     // one clock pulse, settings are ready to go
+    input  logic        cfg_busy,
+    output logic        clear,        // CLEAR from the last CTRL write
     output logic        src_en,
     output logic [31:0] nco_inc,
     output logic [2:0]  log2r,
@@ -55,7 +63,7 @@ module ddc_regs (
     output logic        cap_rd
 );
 
-    localparam logic [31:0] ID = 32'hDDC0_0100;
+    localparam logic [31:0] ID = 32'hDDC0_0200;
 
     logic       wr, rd_pend, rd_was_cap;
     logic [4:0] rd_addr;
@@ -64,7 +72,7 @@ module ddc_regs (
     assign s_axi_rresp = 2'b00;
 
     // write: take both channels in the same clock
-    assign s_axi_awready = s_axi_awvalid && s_axi_wvalid && !s_axi_bvalid;
+    assign s_axi_awready = s_axi_awvalid && s_axi_wvalid && !s_axi_bvalid && !cfg_busy;
     assign s_axi_wready  = s_axi_awready;
     assign wr            = s_axi_awready;
 
@@ -74,6 +82,7 @@ module ddc_regs (
 
     always_ff @(posedge clk) begin
         if (rst) begin
+            cfg_send     <= 1'b0;
             clear        <= 1'b0;
             src_en       <= 1'b0;
             nco_inc      <= '0;
@@ -87,13 +96,14 @@ module ddc_regs (
             rd_was_cap   <= 1'b0;
             rd_addr      <= '0;
         end else begin
-            clear <= 1'b0;
+            cfg_send <= 1'b0;
 
             if (wr) begin
                 case (s_axi_awaddr[4:2])
                     3'd1: begin
-                        clear  <= s_axi_wdata[0];
-                        src_en <= s_axi_wdata[1];
+                        clear    <= s_axi_wdata[0];
+                        src_en   <= s_axi_wdata[1];
+                        cfg_send <= 1'b1;
                     end
                     3'd2: nco_inc <= s_axi_wdata;
                     3'd3: if (s_axi_wdata >= 4 && s_axi_wdata <= 6) log2r <= s_axi_wdata[2:0];
