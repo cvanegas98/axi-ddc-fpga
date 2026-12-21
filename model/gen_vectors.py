@@ -13,6 +13,8 @@ ddc_uart_top.txt is for the board level tb: first line is
   nco_inc log2r src_inc_a src_inc_b
 then the first 64 {q,i} words the capture fifo should hold after a CLEAR.
 
+tone_source.txt is for tb_tone_source: inc_a inc_b, then 5000 samples.
+
 usage: python model/gen_vectors.py
 """
 
@@ -138,6 +140,17 @@ def top_vectors():
     print("ddc_uart_top  config + %d captured words" % len(words))
 
 
+def tone_vectors():
+    """for tb_tone_source: inc_a inc_b, then the samples"""
+    a, b = m.freq_to_inc(BOARD["f_a"]), m.freq_to_inc(BOARD["f_b"])
+    x = m.tone_source(5000, a, b)
+    with open(os.path.join(OUT, "tone_source.txt"), "w") as f:
+        f.write("%08x %08x\n" % (a, b))
+        for v in x:
+            f.write(h16(v) + "\n")
+    print("tone_source   %d samples" % len(x))
+
+
 def main():
     random.seed(2027)
     os.makedirs(OUT, exist_ok=True)
@@ -146,6 +159,7 @@ def main():
     write("comp_fir", fir_cases())
     write("ddc_core", core_cases())
     top_vectors()
+    tone_vectors()
 
 
 if __name__ == "__main__":

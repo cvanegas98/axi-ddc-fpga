@@ -5,14 +5,18 @@ bit exact model.
   python host/board_test.py COM5                 default two tone test, R = 16
   python host/board_test.py COM5 --all           default test at R = 16, 32, 64
   python host/board_test.py COM5 --nco 24e6 --fa 23.9e6 --fb 26.5e6 --log2r 5
-  python host/board_test.py COM5 --plot          also save a spectrum of what came back
+  python host/board_test.py COM5 --plot          also save a spectrum in docs/
 
 Protocol (uart_axil_bridge): 'W' addr d3 d2 d1 d0 -> 'k',  'R' addr -> d3 d2 d1 d0.
 Order of the bring-up, so the first thing that fails says what's broken:
   1. ID reads 0xDDC00100            (serial link + bridge + register block)
   2. config writes read back         (write path)
-  3. CLEAR + SRC_EN, CAP_COUNT fills (the datapath is moving at all)
+  3. CLEAR + SRC_EN, CAP_COUNT = 4096 (the datapath is moving at all)
   4. N samples match the model       (the datapath is right)
+
+The capture fifo holds 4096 samples and fills up before the first read, which
+stalls the whole ddc. Reading more than 4096 (the default is 5000) is what
+checks the samples made after a stall, not just the ones already waiting.
 """
 
 import argparse
@@ -68,7 +72,7 @@ def run(b, n, log2r, f_nco, f_a, f_b, plot=False):
     b.write(CTRL, 0x3)                     # CLEAR + SRC_EN
     time.sleep(0.05)
     cnt = b.read(CAP_COUNT)
-    step("capture fifo filling", cnt > 0, "(%d samples waiting)" % cnt)
+    step("capture fifo full, ddc stalled", cnt == 4096, "(%d samples waiting)" % cnt)
 
     want = board_expected(n, log2r, f_nco, f_a, f_b)
     got = [b.read(CAP_DATA) for _ in range(n)]
@@ -93,7 +97,8 @@ def save_plot(words, log2r, f_nco, f_a, f_b):
     i = np.array([s16(w & 0xFFFF) for w in words[64:]])
     q = np.array([s16(w >> 16) for w in words[64:]])
     z = (i + 1j * q) / 32768
-    w = np.blackman(len(z))
+    k = 2 * np.pi * np.arange(len(z)) / len(z)          # blackman-harris, see analyze.py
+    w = 0.35875 - 0.48829 * np.cos(k) + 0.14128 * np.cos(2 * k) - 0.01168 * np.cos(3 * k)
     s = 20 * np.log10(np.maximum(np.abs(np.fft.fftshift(np.fft.fft(z * w))) / w.sum(), 1e-12))
     fout = 100e6 / (2 << log2r)
     f = np.fft.fftshift(np.fft.fftfreq(len(z))) * fout
@@ -106,7 +111,7 @@ def save_plot(words, log2r, f_nco, f_a, f_b):
     plt.title("captured on the board: nco %.4g MHz, A %.4g MHz, B %.4g MHz, R=%d"
               % (f_nco / 1e6, f_a / 1e6, f_b / 1e6, 1 << log2r))
     plt.tight_layout()
-    name = "board_capture_R%d.png" % (1 << log2r)
+    name = os.path.join(m.REPO, "docs", "board_capture_R%d.png" % (1 << log2r))
     plt.savefig(name, dpi=110)
     print("  saved " + name)
 
@@ -114,7 +119,7 @@ def save_plot(words, log2r, f_nco, f_a, f_b):
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("port")
-    p.add_argument("-n", type=int, default=1024, help="samples to check (max 4096)")
+    p.add_argument("-n", type=int, default=5000, help="samples to check, over 4096 checks past the stall")
     p.add_argument("--log2r", type=int, default=BOARD["log2r"], choices=(4, 5, 6))
     p.add_argument("--nco", type=float, default=BOARD["f_nco"])
     p.add_argument("--fa", type=float, default=BOARD["f_a"])
@@ -129,7 +134,7 @@ def main():
     step("ID register", v == 0xDDC00100, "0x%08x" % v)
 
     for log2r in ((4, 5, 6) if a.all else (a.log2r,)):
-        run(b, min(a.n, 4096), log2r, a.nco, a.fa, a.fb, a.plot)
+        run(b, a.n, log2r, a.nco, a.fa, a.fb, a.plot)
     print("PASS")
 
 

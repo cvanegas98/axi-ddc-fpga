@@ -63,9 +63,17 @@ def plot_response():
     fig.savefig(os.path.join(DOCS, "response.png"), dpi=110)
 
 
+def window(n):
+    """4 term blackman-harris. np.blackman leaks at about -67 dB right next to
+    the tone, which is worse than the nco's real spurs, so it ends up measuring
+    itself. this one leaks below -92 dB."""
+    k = 2 * np.pi * np.arange(n) / n
+    return 0.35875 - 0.48829 * np.cos(k) + 0.14128 * np.cos(2 * k) - 0.01168 * np.cos(3 * k)
+
+
 def spectrum(i, q):
     z = (np.array(i) + 1j * np.array(q)) / 32768
-    w = np.blackman(len(z))
+    w = window(len(z))
     s = np.fft.fftshift(np.fft.fft(z * w)) / w.sum()
     return np.fft.fftshift(np.fft.fftfreq(len(z))), db(s)
 
@@ -80,6 +88,18 @@ def sfdr(sdb, skip=6):
 
 def nco_sfdr():
     n = 1 << 15
+    # sanity check on the measurement: a perfect tone has to come out way
+    # better than anything the nco can do
+    ph = 2 * np.pi * 0.123456789 * np.arange(n)
+    _, sdb = spectrum(32767 * np.cos(ph), -32767 * np.sin(ph))
+    print("perfect tone through the same measurement: %.1f dBc" % sfdr(sdb))
+
+    # worst case for phase truncation is a step that lands exactly halfway
+    # between two table entries every other sample
+    i, q = m.nco_mix([32767] * n, (505 << 20) + (1 << 19))
+    _, sdb = spectrum(i, q)
+    print("nco sfdr, worst case step: %.1f dBc" % sfdr(sdb))
+
     inc = m.freq_to_inc(12.3456789e6)
     i, q = m.nco_mix([32767] * n, inc)
     f, sdb = spectrum(i, q)
@@ -106,17 +126,17 @@ def board_demo():
     fout = FS / (2 * r)
     f, sdb = spectrum(i, q)
     a_off = BOARD["f_a"] - BOARD["f_nco"]
-    print("board test: tone A shows at %+.3f MHz (expect %+.3f), level %.1f dBFS, "
+    print("board test, in the model: tone A shows at %+.3f MHz (expect %+.3f), level %.1f dBFS, "
           "next biggest thing %.1f dB down"
           % (f[np.argmax(sdb)] * fout / 1e6, a_off / 1e6, sdb.max(), sfdr(sdb)))
     fig, ax = plt.subplots(figsize=(8, 3.5))
     ax.plot(f * fout / 1e6, sdb, lw=0.6)
     ax.set(xlabel="MHz (baseband)", ylabel="dBFS", ylim=(-150, 5),
-           title="board default: A %.1f MHz in, B %.1f MHz rejected, nco %.1f MHz, R=%d"
+           title="python model, not a board capture: A %.1f MHz in, B %.1f MHz rejected, nco %.1f MHz, R=%d"
            % (BOARD["f_a"] / 1e6, BOARD["f_b"] / 1e6, BOARD["f_nco"] / 1e6, r))
     ax.grid(alpha=0.3)
     fig.tight_layout()
-    fig.savefig(os.path.join(DOCS, "board_default.png"), dpi=110)
+    fig.savefig(os.path.join(DOCS, "model_two_tone.png"), dpi=110)
 
 
 if __name__ == "__main__":

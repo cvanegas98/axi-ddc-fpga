@@ -15,11 +15,12 @@ foreach f [concat [glob [file join $repo vectors *.txt]] [glob [file join $repo 
 
 set rtl [concat [glob [file join $repo rtl *.sv]] [glob [file join $repo rtl uart *.sv]]]
 set results {}
-foreach tb {tb_nco_mixer tb_cic_decim tb_comp_fir tb_ddc_core tb_ddc_uart_top} {
+foreach tb {tb_nco_mixer tb_cic_decim tb_comp_fir tb_ddc_core tb_tone_source
+            tb_sync_fifo tb_ddc_regs tb_uart_axil_bridge tb_ddc_uart_top} {
     exec xvlog -sv {*}$rtl [file join $repo tb $tb.sv] >@ stdout
     exec xelab $tb -s ${tb}_sim -timescale 1ns/1ps >@ stdout
     set log [exec xsim ${tb}_sim -R]
-    if {[regexp {PASS tb_\w+[^\n]*} $log line]} {
+    if {![regexp {FAIL} $log] && [regexp {PASS tb_\w+[^\n]*} $log line]} {
         lappend results $line
     } else {
         lappend results "FAIL $tb (see [file join $dir xsim.log])"

@@ -15,7 +15,6 @@ vivado/sim/
 # python
 __pycache__/
 *.pyc
-board_capture*.png
 
 # verilator
 obj_dir/

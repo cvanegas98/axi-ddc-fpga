@@ -10,8 +10,9 @@ mkdir -p "$work"
 cp "$repo"/vectors/*.txt "$repo"/rtl/*.mem "$work"   # tbs open these by bare name
 
 fail=0
-for tb in tb_nco_mixer tb_cic_decim tb_comp_fir tb_ddc_core tb_ddc_uart_top; do
-    if ! verilator --binary --timing -Wno-fatal -Wno-WIDTH -j 0 \
+for tb in tb_nco_mixer tb_cic_decim tb_comp_fir tb_ddc_core \
+          tb_tone_source tb_sync_fifo tb_ddc_regs tb_uart_axil_bridge tb_ddc_uart_top; do
+    if ! verilator --binary --timing --assert -Wno-fatal -Wno-WIDTH -j 0 \
             --Mdir "$work/obj_$tb" --top-module $tb -o sim \
             "$repo"/rtl/*.sv "$repo"/rtl/uart/*.sv "$repo/tb/$tb.sv" > "$work/$tb.build.log" 2>&1; then
         echo "FAIL $tb (didn't build, see build_verilator/$tb.build.log)"
