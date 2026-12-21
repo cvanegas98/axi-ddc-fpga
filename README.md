@@ -5,7 +5,8 @@
 Digital down converter in SystemVerilog on a Basys 3: real samples in at
 100 MHz, complex baseband (I/Q) out at 100 MHz / 2R. NCO + complex mixer,
 4 stage CIC decimator, and a 32 tap inverse sinc compensation FIR, all
-valid/ready streaming, configured over AXI4-Lite. Every stage is checked
+valid/ready streaming, configured over AXI4-Lite from a second 60 MHz clock.
+Every stage is checked
 bit for bit against a fixed point python model, and the board checks
 itself the same way over serial with an on chip test signal.
 
@@ -14,6 +15,7 @@ itself the same way over serial with an on chip test signal.
 | | |
 |---|---|
 | what | DDC: NCO + complex mixer -> CIC /R -> comp FIR /2, AXI4-Lite control, on a Basys 3 (Artix-7 xc7a35t) |
+| clocks | 100 MHz for the ddc, 60 MHz (MMCM) for the uart and registers. settings cross with a req/ack handshake, samples cross through a gray code async fifo |
 | rates | 100 MHz in, 3.125 / 1.5625 / 0.781 MHz I/Q out (R = 16 / 32 / 64) |
 | nco | 32 bit phase, 0.023 Hz steps, 4096 x 16 sine table in one BRAM (sin and cos off the two ports), 72 dBc SFDR typical, 68 worst case |
 | cic | 4 stages, 40 bit, wraps by design, power of 2 gain removed by a rounding shift |
@@ -22,8 +24,8 @@ itself the same way over serial with an on chip test signal.
 | verified against | a bit exact python model (ints only), per block vectors + whole chain + board level |
 | verification | self checking tb for every block in this repo (the uart rx/tx tbs are in the [aes repo](https://github.com/cvanegas98/aes128-axi-fpga)), randomized valid/ready stalls incl. long holds, spot mutation tested |
 | on hardware | two tone on chip source -> ddc -> 4096 sample capture fifo -> serial: 5000 samples at each of R = 16/32/64 bit exact vs the model, 0 mismatches, including the ones made after the full fifo stalled the ddc |
-| area | whole board design post route: 1410 LUT (6.8%), 48 LUTRAM, 1584 FF (3.8%), 10 BRAM (20%), 5 DSP (5.6%) |
-| timing | closes at 100 MHz: WNS +0.591 ns, WHS +0.091 ns, 0 failing endpoints |
+| area | whole board design post route (before the second clock went in, new numbers coming): 1410 LUT (6.8%), 48 LUTRAM, 1584 FF (3.8%), 10 BRAM (20%), 5 DSP (5.6%) |
+| timing | closes at 100 MHz (same build): WNS +0.591 ns, WHS +0.091 ns, 0 failing endpoints |
 
 Vivado 2019.2, part xc7a35tcpg236-1. No IP cores, the whole design is the
 .sv files and two .mem files in this repo.
@@ -33,12 +35,14 @@ Vivado 2019.2, part xc7a35tcpg236-1. No IP cores, the whole design is the
     tone_source --> nco_mixer --> cic_decim --> comp_fir --> capture fifo
      (2 tones)      (x e^-jwt)    (/16..64)     (/2)         (4096 deep)
                          ^             ^                          |
-                         '--- ddc_regs (AXI4-Lite) <--------------'
+                         '- cfg_cdc <- ddc_regs (AXI4-Lite) <-----'
                                    ^
                 RsRx/RsTx <-> uart_axil_bridge  ('W' / 'R' commands)
 
 ddc_core is the ddc itself (nco_mixer + cic_decim + comp_fir). Everything
-else is there to drive it on the board: the tone source stands in for an
+else is there to drive it on the board. The top row runs at 100 MHz and
+everything under it at 60 MHz, so the clocks meet in two places, cfg_cdc and
+the capture fifo. The rest of the parts: the tone source stands in for an
 adc, the fifo catches the output at full speed, and the bridge lets a
 python script on the pc read and write registers.
 
@@ -49,8 +53,8 @@ each width is what it is, the handshake rules, and the board plan.
 
 | offset | name      | access | what                                     |
 |--------|-----------|--------|------------------------------------------|
-| 0x00   | ID        | ro     | 0xDDC00100                               |
-| 0x04   | CTRL      | rw     | bit0 CLEAR (pulse), bit1 SRC_EN          |
+| 0x00   | ID        | ro     | 0xDDC00200                               |
+| 0x04   | CTRL      | rw     | bit0 CLEAR, bit1 SRC_EN, sends settings  |
 | 0x08   | NCO_INC   | rw     | f_nco = NCO_INC * 100 MHz / 2^32         |
 | 0x0C   | LOG2R     | rw     | 4/5/6 (R = 16/32/64), others ignored     |
 | 0x10   | SRC_INC_A | rw     | test tone A step                         |
@@ -58,12 +62,21 @@ each width is what it is, the handshake rules, and the board plan.
 | 0x18   | CAP_COUNT | ro     | samples waiting in the capture fifo      |
 | 0x1C   | CAP_DATA  | ro     | pops one sample, {q, i}                  |
 
+writing CTRL is what sends the settings (NCO_INC, LOG2R, SRC_INC_A/B) over to
+the ddc's clock, all at once. until then the ddc keeps running on the old
+ones.
+
 ## how it's verified
 
 model/ddc_model.py is the judge. Ints only, no floats, one function per
 block. model/gen_vectors.py writes per block vector files from it, and the
 tbs compare every output bit for bit, in order, with no extra outputs
 allowed.
+
+model/check_float.py checks the model itself, against the same ddc written
+in plain floats (exact cos/sin, moving averages, np.convolve). they match to
+75 dB or better at all three R, which is just rounding and nco spurs. CI runs
+it on every push.
 
 - **tb_nco_mixer**: random input and phase, a phase step that walks every
   table entry at +max and -max input, dc, a negative frequency.
@@ -74,23 +87,31 @@ allowed.
 - **tb_ddc_core**: the whole chain with two tones + noise at all three R.
 - **tb_tone_source**: 5000 samples vs the model with SRC_EN switching off
   and on in the middle.
-- **tb_sync_fifo**: random reads and writes vs a queue, including writes
-  while full and reads while empty.
+- **tb_async_fifo**: random reads and writes vs a queue at 5 clock ratios,
+  including writes while full and reads while empty, and an assertion that
+  the crossing pointers only change one bit at a time.
+- **tb_cfg_cdc**: 400 random settings at 4 clock ratios, each one has to land
+  whole and not before the two synchronizer flops are done.
 - **tb_ddc_regs**: every register through a slow axi master, AW and W in any
-  order, assertions that a response holds until it's taken.
+  order, settings can't move while they're crossing, assertions that a response holds until it's taken.
 - **tb_uart_axil_bridge**: 300 random reads and writes against a slow axi
   slave, junk bytes between commands, assertions on the request side.
 - **tb_ddc_uart_top**: the board design pin to pin through a bit banged
   uart, same steps as the board script. the capture fifo is only 16 deep
   here, so it fills, stalls the whole chain back to the tone source, and 48
-  of the 64 checked samples come after a stall.
+  of the 64 checked samples come after a stall. then 40 more CLEARs with the
+  two clocks lined up differently each time.
 
 The datapath tbs randomly drop valid and ready, and sometimes hold ready low for
 50-200 clocks so a finished output has to wait past the next one. Without
 the long holds, deleting the output-full backpressure in the cic or fir
 still passed - with them, it fails. Rounding, saturation and handshake
-mutants were all checked to fail the tbs, and so were 14 more in the fifo,
-registers, tone source, bridge and the fifo's backpressure.
+mutants were all checked to fail the tbs, and so were 29 more in the
+clock crossings, registers, tone source, bridge and the fifo's backpressure.
+Two of those (settings grabbed too early) got past tb_cfg_cdc at first, so it
+has a check for that now. A sim can't show real metastability, that part is
+on the two flop synchronizers, the timing constraints and vivado's
+report_cdc.
 
 ## numbers
 
@@ -117,7 +138,7 @@ the same test in the python model:
   10.3 MHz shows at +300 kHz, tone B at 17 MHz is gone), next biggest thing
   75 dB down.
 
-post route on the xc7a35t-1, whole board design (ddc + tone source +
+post route on the xc7a35t-1 from before the second clock, whole board design (ddc + tone source +
 capture fifo + uart): 1410 LUT, 48 LUTRAM, 1584 FF, 10 BRAM, 5 DSP. timing
 closes at 100 MHz with +0.591 ns setup slack and +0.091 ns hold slack. most
 of the BRAM is the test harness: the 4096 x 32 capture fifo and the tone
@@ -129,12 +150,13 @@ python (numpy, matplotlib for the plots):
 
     python model/make_tables.py      # rtl/sine_lut.mem + rtl/fir_coefs.mem
     python model/gen_vectors.py      # vectors/*.txt
+    python model/check_float.py      # model vs a plain float ddc
     python model/analyze.py          # docs/*.png + the numbers above
 
 sims, gui: Tools > Run Tcl Script on vivado/create_project.tcl, then Run
 Simulation (default top is tb_ddc_core, every tb is in sim_1 and self
 checking). terminal: `vivado -mode batch -source vivado/run_all_tbs.tcl`
-runs all nine and prints PASS/FAIL for each. `bash scripts/run_verilator.sh`
+runs all ten and prints PASS/FAIL for each. `bash scripts/run_verilator.sh`
 does the same in verilator 5, and github actions runs it on every push.
 
 board:
@@ -144,7 +166,7 @@ board:
     pip install pyserial numpy
     python host/board_test.py COM5 --all --plot
 
-result on my board (Dec 21): ID reads back, config reads back, the fifo
+result on my board (Dec 21, one clock version): ID reads back, config reads back, the fifo
 fills to 4096 and stalls the ddc, and 5000 samples at each of R = 16, 32 and
 64 match the model bit for bit. the last 904 of those were made after the
 stall. the plots land in docs/board_capture_R16/32/64.png. (at R = 64 tone A

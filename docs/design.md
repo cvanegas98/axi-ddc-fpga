@@ -105,12 +105,46 @@ samples through the 4096 deep one.)
   only while the output register is still full.
 - comp_fir: takes inputs in pairs, blocks while it's computing.
 
+## the two clocks
+
+The ddc runs on the board's 100 MHz. The uart, bridge and registers run on
+60 MHz from an MMCM (rtl/clk_gen.sv, 100 * 9 / 15). A real adc board has the
+same split: the samples come in on the adc's clock and the control side has
+its own. Nothing in the uart or registers needs 100 MHz.
+
+Two things cross:
+
+- **settings, 60 -> 100 (rtl/cfg_cdc.sv).** 100 bits can't go through
+  synchronizers, each bit could land on a different clock. So one wire
+  crosses (req, two flops), and the settings hold still behind it. The ddc
+  side copies them all on one clock and answers with ack. The registers
+  don't take a new write until ack is back down.
+- **samples, 100 -> 60 (rtl/async_fifo.sv).** Dual clock fifo. Each side
+  needs the other's pointer to know full/empty, and the pointers cross in
+  gray code, which changes one bit per step. Caught mid change it reads as
+  the old value or the new one, and both are safe: full and empty can clear
+  a couple of clocks late, but never early.
+
+CLEAR has to reset both sides of the fifo, or one side's pointer would be
+back at 0 and the other's wouldn't. The read side goes into reset first and
+comes out last, with the handshake doing the timing.
+
+Reset: btnC resets the MMCM, its locked output drops, and each clock has its
+own two flop synchronizer on locked.
+
+Constraints: vivado times paths between the two clocks as if the edges lined
+up in a known way, which doesn't mean anything here. They get
+set_max_delay -datapath_only 10 ns instead. A false path would be easier, but
+then the router could put any delay on them, and gray code only works if all
+the bits show up within about a clock of each other.
+vivado/build_bitstream.tcl writes report_cdc to post_route_cdc.rpt.
+
 ## registers (rtl/ddc_regs.sv)
 
 | offset | name      | access | what                                           |
 |--------|-----------|--------|------------------------------------------------|
-| 0x00   | ID        | ro     | 0xDDC00100                                     |
-| 0x04   | CTRL      | rw     | bit0 CLEAR (pulse, reads 0), bit1 SRC_EN       |
+| 0x00   | ID        | ro     | 0xDDC00200                                     |
+| 0x04   | CTRL      | rw     | bit0 CLEAR (reads 0), bit1 SRC_EN, sends all   |
 | 0x08   | NCO_INC   | rw     | f_nco = NCO_INC * 100 MHz / 2^32               |
 | 0x0C   | LOG2R     | rw     | 4/5/6, other values ignored. reset 5           |
 | 0x10   | SRC_INC_A | rw     | test tone A step                               |
@@ -118,13 +152,15 @@ samples through the 4096 deep one.)
 | 0x18   | CAP_COUNT | ro     | samples in the capture fifo                    |
 | 0x1C   | CAP_DATA  | ro     | pops one {q, i} sample                         |
 
-Change LOG2R / NCO_INC, then CLEAR. CLEAR resets the datapath, the tone
+Settings don't reach the ddc until CTRL is written, then they all switch on
+the same clock. Change LOG2R / NCO_INC, then CLEAR. CLEAR resets the datapath, the tone
 source and the capture fifo, so every run starts from the same state.
 
 ## verification
 
 The python model (model/ddc_model.py) is the judge. It's ints only, no
 floats, written per block so each block's tb gets its own vectors.
+model/check_float.py checks it against a separate float version of the ddc.
 
 | tb               | what                                                    |
 |------------------|---------------------------------------------------------|
@@ -133,10 +169,11 @@ floats, written per block so each block's tb gets its own vectors.
 | tb_comp_fir      | 1696 outputs: random, impulses (output = the coefs), saturation both ways, dc |
 | tb_ddc_core      | 460 outputs: two tone + noise at all 3 R incl. negative nco, random |
 | tb_tone_source   | 5000 samples, SRC_EN toggling, ready drops |
-| tb_sync_fifo     | 8 deep, random traffic vs a queue, writes while full, reads while empty |
-| tb_ddc_regs      | every register, slow axi master, AW/W in any order, CLEAR pulse, CAP_DATA pops |
+| tb_async_fifo    | 8 deep, 5 clock ratios, random traffic vs a queue, writes while full, reads while empty, pointers move one bit at a time |
+| tb_cfg_cdc       | 400 random settings at 4 clock ratios, whole and not too early, CLEAR resets both fifo sides |
+| tb_ddc_regs      | every register, slow axi master, AW/W in any order, settings hold still while crossing, CAP_DATA pops |
 | tb_uart_axil_bridge | 300 random commands against a slow axi slave, junk between commands |
-| tb_ddc_uart_top  | pin to pin over a bit banged uart: ID, register readback, illegal LOG2R, 64 captured samples through a 16 deep fifo (so most come after a stall), repeat after CLEAR |
+| tb_ddc_uart_top  | pin to pin over a bit banged uart: ID, register readback, illegal LOG2R, 64 captured samples through a 16 deep fifo (so most come after a stall), 41 more runs after CLEAR, source off |
 
 The datapath tbs randomly drop input valid and output ready (25%), and now and
 then hold ready low for 50-200 clocks so an output has to sit and wait
@@ -146,7 +183,8 @@ unaccepted samples, and both blocks' output-full backpressure removed all
 make the tbs fail. (the backpressure mutants only died after the long
 stalls were added.)
 
-All 9 pass in Vivado 2019.2 xsim and in Verilator 5.020.
+All 10 pass in Verilator 5.020. (the 9 from before the second clock passed in
+Vivado 2019.2 xsim, the new set still has to be run there.)
 
 ## board plan (no extra hardware)
 
@@ -170,6 +208,7 @@ All 9 pass in Vivado 2019.2 xsim and in Verilator 5.020.
 - ~~xsim run of all 5 tbs, synth + timing at 100 MHz~~ done Dec 21: all 5
   pass in xsim, timing met (WNS +0.591 ns), numbers in the README.
 - ~~board run of host/board_test.py --all~~ done Dec 21: bit exact at all 3 R.
+- xsim, timing, report_cdc and a board run for the two clock version.
 - SVA protocol assertions between the ddc stages and covergroups, like the
   aes repo has.
 - xadc path.
