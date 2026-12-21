@@ -1,0 +1,25 @@
+# personal notes, not part of the repo
+CLAUDE.md
+Learning Resources/
+
+# vivado
+*.jou
+*.log
+*.str
+*.pb
+.Xil/
+xsim.dir/
+webtalk*
+*.wdb
+*.vcd
+vivado/ddc/
+vivado/build/
+vivado/sim/
+
+# python
+__pycache__/
+*.pyc
+board_capture.png
+
+# verilator
+obj_dir/
