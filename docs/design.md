@@ -164,7 +164,7 @@ model/check_float.py checks it against a separate float version of the ddc.
 
 | tb               | what                                                    |
 |------------------|---------------------------------------------------------|
-| tb_nco_mixer     | 11392 samples: random, every table entry at +max and -max, dc lo, negative freq |
+| tb_nco_mixer     | 15488 samples: random, every table entry at +max, -max and one that rounds from exactly .5, dc lo, negative freq |
 | tb_cic_decim     | 549 outputs: random, worst case growth both signs, step, at R = 16/32/64 |
 | tb_comp_fir      | 1696 outputs: random, impulses (output = the coefs), saturation both ways, dc |
 | tb_ddc_core      | 460 outputs: two tone + noise at all 3 R incl. negative nco, random. handshake checker on every link, coverage has to be 100%, resets on a full chain |
@@ -202,6 +202,11 @@ three times: `x1 * -sin1` in nco_mixer. Negating sin1 is a carry chain, the
 result doesn't fit one DSP so the multiply takes two, and all of that is in one
 clock. 85% of the delay is logic, so better placement won't help it.
 
+The fix is to not negate at all before the multiply. q = round(-x sin) is
+(16384 - x sin) >> 15, so stage 2 does x * sin in one DSP and stage 3 already
+had an adder for the rounding, it just subtracts now. Exactly the same bits
+out, no extra clocks, and it should save a DSP. New sweep not run yet.
+
 ## board plan (no extra hardware)
 
 1. **synthetic source** (built): rtl/tone_source.sv makes two tones from a
@@ -233,5 +238,4 @@ clock. 85% of the delay is logic, so better placement won't help it.
   settings, which are the two patterns explained up in "the two clocks".
 - ~~SVA protocol assertions between the ddc stages and covergroups, like the
   aes repo has~~ done, tb/axis_check.sv and tb_ddc_core.
-- the mixer's q multiply is the slowest path, see the fmax section.
 - xadc path.

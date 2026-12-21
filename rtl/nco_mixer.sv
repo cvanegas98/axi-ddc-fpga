@@ -56,20 +56,22 @@ module nco_mixer (
         end
     end
 
-    // stage 2: multiply
+    // stage 2: multiply. q is really x * -sin, but negating sin1 in front of the
+    // multiplier was the slowest path in the ddc and took a 2nd DSP. so it's
+    // x * sin here and the minus happens in stage 3
     logic signed [31:0] pi2, pq2;
     logic               v2;
     always_ff @(posedge clk) begin
         if (en) begin
             pi2 <= x1 * cos1;
-            pq2 <= x1 * -sin1;
+            pq2 <= x1 * sin1;
         end
     end
 
     // stage 3: round half up back to Q1.15
     logic signed [31:0] ri, rq;
     assign ri = pi2 + 32'sd16384;
-    assign rq = pq2 + 32'sd16384;
+    assign rq = 32'sd16384 - pq2;
 
     always_ff @(posedge clk) begin
         if (rst) begin

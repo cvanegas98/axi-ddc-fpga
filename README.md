@@ -79,7 +79,8 @@ in plain floats (exact cos/sin, moving averages, np.convolve). they match to
 it on every push.
 
 - **tb_nco_mixer**: random input and phase, a phase step that walks every
-  table entry at +max and -max input, dc, a negative frequency.
+  table entry at +max and -max input and at one that has to round from exactly
+  .5, dc, a negative frequency.
 - **tb_cic_decim**: random, worst case bit growth at +max and -max, a step,
   at all three R.
 - **tb_comp_fir**: random, impulses (the output is the coefficients), an
