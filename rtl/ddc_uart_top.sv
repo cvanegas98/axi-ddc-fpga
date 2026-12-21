@@ -1,0 +1,111 @@
+// basys 3 top. everything is driven from the pc over the usb serial port:
+//
+//   RsRx -> uart_rx -> uart_axil_bridge -> ddc_regs (AXI4-Lite)
+//                                            |  config
+//   tone_source --axis--> ddc_core --axis--> capture fifo (4096 x {q,i})
+//                                            |  CAP_DATA reads
+//   RsTx <- uart_tx <- uart_axil_bridge <----'
+//
+// the ddc runs at the full 100 MHz, the fifo fills in a few hundred us, then
+// it applies backpressure and the whole chain just stops until the pc reads
+// samples out. because every stage is valid/ready, stopping and starting
+// doesn't change a single bit - so the samples the pc gets are exactly what
+// model.ddc(model.tone_source(...)) says. host/board_test.py checks that.
+//
+// leds: 0 heartbeat, 1 SRC_EN, 2 fifo full, 15:3 the fifo count
+
+`timescale 1ns / 1ps
+
+module ddc_uart_top #(
+    parameter int CLKS_PER_BIT = 868    // 100 MHz / 115200
+) (
+    input  logic        clk,
+    input  logic        btnC,
+    input  logic        RsRx,
+    output logic        RsTx,
+    output logic [15:0] led
+);
+
+    // reset synchronizer, same as the aes board top
+    (* ASYNC_REG = "TRUE" *) logic [1:0] rst_sync = 2'b11;
+    logic rst;
+    always_ff @(posedge clk) rst_sync <= {rst_sync[0], btnC};
+    assign rst = rst_sync[1];
+
+    // uart
+    logic [7:0] rx_data, tx_data;
+    logic       rx_valid, rx_ferr, tx_send, tx_busy;
+
+    uart_rx #(.CLKS_PER_BIT(CLKS_PER_BIT)) u_rx (
+        .clk, .rst, .rx(RsRx), .data(rx_data), .valid(rx_valid), .frame_err(rx_ferr)
+    );
+    uart_tx #(.CLKS_PER_BIT(CLKS_PER_BIT)) u_tx (
+        .clk, .rst, .send(tx_send), .data(tx_data), .tx(RsTx), .busy(tx_busy)
+    );
+
+    // axi lite
+    logic [4:0]  awaddr, araddr;
+    logic [31:0] wdata, rdata;
+    logic [3:0]  wstrb;
+    logic [1:0]  bresp, rresp;
+    logic awvalid, awready, wvalid, wready, bvalid, bready;
+    logic arvalid, arready, rvalid, rready;
+
+    uart_axil_bridge u_bridge (
+        .clk, .rst,
+        .rx_data, .rx_valid, .tx_data, .tx_send, .tx_busy,
+        .m_axi_awaddr(awaddr), .m_axi_awvalid(awvalid), .m_axi_awready(awready),
+        .m_axi_wdata(wdata), .m_axi_wstrb(wstrb), .m_axi_wvalid(wvalid), .m_axi_wready(wready),
+        .m_axi_bresp(bresp), .m_axi_bvalid(bvalid), .m_axi_bready(bready),
+        .m_axi_araddr(araddr), .m_axi_arvalid(arvalid), .m_axi_arready(arready),
+        .m_axi_rdata(rdata), .m_axi_rresp(rresp), .m_axi_rvalid(rvalid), .m_axi_rready(rready)
+    );
+
+    logic        clear, src_en, cap_rd, cap_empty, cap_full;
+    logic [31:0] nco_inc, src_inc_a, src_inc_b, cap_dout;
+    logic [2:0]  log2r;
+    logic [12:0] cap_count;
+
+    ddc_regs u_regs (
+        .clk, .rst,
+        .s_axi_awaddr(awaddr), .s_axi_awvalid(awvalid), .s_axi_awready(awready),
+        .s_axi_wdata(wdata), .s_axi_wstrb(wstrb), .s_axi_wvalid(wvalid), .s_axi_wready(wready),
+        .s_axi_bresp(bresp), .s_axi_bvalid(bvalid), .s_axi_bready(bready),
+        .s_axi_araddr(araddr), .s_axi_arvalid(arvalid), .s_axi_arready(arready),
+        .s_axi_rdata(rdata), .s_axi_rresp(rresp), .s_axi_rvalid(rvalid), .s_axi_rready(rready),
+        .clear, .src_en, .nco_inc, .log2r, .src_inc_a, .src_inc_b,
+        .cap_count, .cap_empty, .cap_dout, .cap_rd
+    );
+
+    // datapath, all reset by CLEAR too
+    logic        dp_rst;
+    logic [15:0] src_data;
+    logic        src_valid, src_ready;
+    logic [31:0] ddc_data;
+    logic        ddc_valid;
+
+    assign dp_rst = rst || clear;
+
+    tone_source u_src (
+        .clk, .rst(dp_rst), .en(src_en), .inc_a(src_inc_a), .inc_b(src_inc_b),
+        .m_tdata(src_data), .m_tvalid(src_valid), .m_tready(src_ready)
+    );
+
+    ddc_core u_ddc (
+        .clk, .rst(dp_rst), .nco_inc, .log2r,
+        .s_axis_tdata(src_data), .s_axis_tvalid(src_valid), .s_axis_tready(src_ready),
+        .m_axis_tdata(ddc_data), .m_axis_tvalid(ddc_valid), .m_axis_tready(!cap_full)
+    );
+
+    sync_fifo #(.W(32), .DEPTH(4096)) u_cap (
+        .clk, .rst(dp_rst),
+        .wr_en(ddc_valid), .din(ddc_data), .full(cap_full),
+        .rd_en(cap_rd), .dout(cap_dout), .empty(cap_empty), .count(cap_count)
+    );
+
+    // leds
+    logic [26:0] hb = 0;
+    always_ff @(posedge clk) hb <= hb + 1'b1;
+    assign led = {cap_count, cap_full, src_en, hb[26]};
+
+endmodule

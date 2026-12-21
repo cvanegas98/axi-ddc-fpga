@@ -1,0 +1,134 @@
+// AXI4-Lite register block for the ddc and the board's test hooks.
+//
+//   0x00 ID         ro  0xDDC00100
+//   0x04 CTRL       rw  bit0 CLEAR (write 1 = one clock reset pulse to the
+//                       datapath, source and capture fifo, reads 0)
+//                       bit1 SRC_EN (tone source runs)
+//   0x08 NCO_INC    rw  nco phase step, f = NCO_INC * 100 MHz / 2^32
+//   0x0C LOG2R      rw  cic decimation, 4/5/6 = R 16/32/64. any other value
+//                       is ignored and the old one kept. resets to 5.
+//   0x10 SRC_INC_A  rw  tone A phase step
+//   0x14 SRC_INC_B  rw  tone B phase step
+//   0x18 CAP_COUNT  ro  samples sitting in the capture fifo (0..4096)
+//   0x1C CAP_DATA   ro  pops one captured sample, {q, i}. 0 if empty
+//
+// wstrb is ignored - every register is a whole 32 bit word, the host only
+// ever writes words. slverr never happens, unmapped reads return 0.
+// writes take aw and w together (ready goes up once both are valid), reads
+// answer one clock after the address is taken so CAP_DATA can come out of
+// block ram.
+
+`timescale 1ns / 1ps
+
+module ddc_regs (
+    input  logic        clk,
+    input  logic        rst,
+
+    input  logic [4:0]  s_axi_awaddr,
+    input  logic        s_axi_awvalid,
+    output logic        s_axi_awready,
+    input  logic [31:0] s_axi_wdata,
+    input  logic [3:0]  s_axi_wstrb,
+    input  logic        s_axi_wvalid,
+    output logic        s_axi_wready,
+    output logic [1:0]  s_axi_bresp,
+    output logic        s_axi_bvalid,
+    input  logic        s_axi_bready,
+    input  logic [4:0]  s_axi_araddr,
+    input  logic        s_axi_arvalid,
+    output logic        s_axi_arready,
+    output logic [31:0] s_axi_rdata,
+    output logic [1:0]  s_axi_rresp,
+    output logic        s_axi_rvalid,
+    input  logic        s_axi_rready,
+
+    output logic        clear,
+    output logic        src_en,
+    output logic [31:0] nco_inc,
+    output logic [2:0]  log2r,
+    output logic [31:0] src_inc_a,
+    output logic [31:0] src_inc_b,
+
+    input  logic [12:0] cap_count,
+    input  logic        cap_empty,
+    input  logic [31:0] cap_dout,
+    output logic        cap_rd
+);
+
+    localparam logic [31:0] ID = 32'hDDC0_0100;
+
+    logic       wr, rd_pend, rd_was_cap;
+    logic [4:0] rd_addr;
+
+    assign s_axi_bresp = 2'b00;
+    assign s_axi_rresp = 2'b00;
+
+    // write: take both channels in the same clock
+    assign s_axi_awready = s_axi_awvalid && s_axi_wvalid && !s_axi_bvalid;
+    assign s_axi_wready  = s_axi_awready;
+    assign wr            = s_axi_awready;
+
+    // read: one at a time
+    assign s_axi_arready = !rd_pend && !s_axi_rvalid;
+    assign cap_rd        = s_axi_arvalid && s_axi_arready && (s_axi_araddr[4:2] == 3'd7);
+
+    always_ff @(posedge clk) begin
+        if (rst) begin
+            clear        <= 1'b0;
+            src_en       <= 1'b0;
+            nco_inc      <= '0;
+            log2r        <= 3'd5;
+            src_inc_a    <= '0;
+            src_inc_b    <= '0;
+            s_axi_bvalid <= 1'b0;
+            s_axi_rvalid <= 1'b0;
+            s_axi_rdata  <= '0;
+            rd_pend      <= 1'b0;
+            rd_was_cap   <= 1'b0;
+            rd_addr      <= '0;
+        end else begin
+            clear <= 1'b0;
+
+            if (wr) begin
+                case (s_axi_awaddr[4:2])
+                    3'd1: begin
+                        clear  <= s_axi_wdata[0];
+                        src_en <= s_axi_wdata[1];
+                    end
+                    3'd2: nco_inc <= s_axi_wdata;
+                    3'd3: if (s_axi_wdata >= 4 && s_axi_wdata <= 6) log2r <= s_axi_wdata[2:0];
+                    3'd4: src_inc_a <= s_axi_wdata;
+                    3'd5: src_inc_b <= s_axi_wdata;
+                    default: ;
+                endcase
+                s_axi_bvalid <= 1'b1;
+            end else if (s_axi_bready) begin
+                s_axi_bvalid <= 1'b0;
+            end
+
+            if (s_axi_arvalid && s_axi_arready) begin
+                rd_pend    <= 1'b1;
+                rd_addr    <= s_axi_araddr;
+                rd_was_cap <= !cap_empty;
+            end
+
+            if (rd_pend) begin
+                rd_pend      <= 1'b0;
+                s_axi_rvalid <= 1'b1;
+                case (rd_addr[4:2])
+                    3'd0: s_axi_rdata <= ID;
+                    3'd1: s_axi_rdata <= {30'd0, src_en, 1'b0};
+                    3'd2: s_axi_rdata <= nco_inc;
+                    3'd3: s_axi_rdata <= {29'd0, log2r};
+                    3'd4: s_axi_rdata <= src_inc_a;
+                    3'd5: s_axi_rdata <= src_inc_b;
+                    3'd6: s_axi_rdata <= {19'd0, cap_count};
+                    3'd7: s_axi_rdata <= rd_was_cap ? cap_dout : 32'd0;
+                endcase
+            end else if (s_axi_rvalid && s_axi_rready) begin
+                s_axi_rvalid <= 1'b0;
+            end
+        end
+    end
+
+endmodule
