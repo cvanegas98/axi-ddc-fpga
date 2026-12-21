@@ -39,7 +39,7 @@ module uart_rx #(
 
     // two flop synchronizer. reset high because idle line is high, so we
     // don't see a fake start bit coming out of reset.
-    logic [1:0] rx_sync;
+    (* ASYNC_REG = "TRUE" *) logic [1:0] rx_sync;
     logic       rx_s;
     assign rx_s = rx_sync[1];
 
