@@ -183,8 +183,7 @@ unaccepted samples, and both blocks' output-full backpressure removed all
 make the tbs fail. (the backpressure mutants only died after the long
 stalls were added.)
 
-All 10 pass in Verilator 5.020. (the 9 from before the second clock passed in
-Vivado 2019.2 xsim, the new set still has to be run there.)
+All 10 pass in Vivado 2019.2 xsim and in Verilator 5.020.
 
 ## board plan (no extra hardware)
 
@@ -208,7 +207,12 @@ Vivado 2019.2 xsim, the new set still has to be run there.)
 - ~~xsim run of all 5 tbs, synth + timing at 100 MHz~~ done Dec 21: all 5
   pass in xsim, timing met (WNS +0.591 ns), numbers in the README.
 - ~~board run of host/board_test.py --all~~ done Dec 21: bit exact at all 3 R.
-- xsim, timing, report_cdc and a board run for the two clock version.
+- ~~xsim, timing, report_cdc and a board run for the two clock version~~ done
+  Dec 21: 10/10, WNS +0.231 ns, bit exact on the board.
+- report_cdc flags 2 things to clean up: ASYNC_REG is missing on the uart rx
+  synchronizer, and it doesn't recognize how CLEAR crosses (it's held still by
+  the handshake like the settings, but it goes through an AND gate instead of
+  a clock enable).
 - SVA protocol assertions between the ddc stages and covergroups, like the
   aes repo has.
 - xadc path.

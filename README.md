@@ -24,8 +24,8 @@ itself the same way over serial with an on chip test signal.
 | verified against | a bit exact python model (ints only), per block vectors + whole chain + board level |
 | verification | self checking tb for every block in this repo (the uart rx/tx tbs are in the [aes repo](https://github.com/cvanegas98/aes128-axi-fpga)), randomized valid/ready stalls incl. long holds, spot mutation tested |
 | on hardware | two tone on chip source -> ddc -> 4096 sample capture fifo -> serial: 5000 samples at each of R = 16/32/64 bit exact vs the model, 0 mismatches, including the ones made after the full fifo stalled the ddc |
-| area | whole board design post route (before the second clock went in, new numbers coming): 1410 LUT (6.8%), 48 LUTRAM, 1584 FF (3.8%), 10 BRAM (20%), 5 DSP (5.6%) |
-| timing | closes at 100 MHz (same build): WNS +0.591 ns, WHS +0.091 ns, 0 failing endpoints |
+| area | whole board design post route: 1443 LUT (6.9%), 48 LUTRAM, 1761 FF (4.2%), 10 BRAM (20%), 5 DSP (5.6%), 1 MMCM |
+| timing | closes at 100 MHz: WNS +0.231 ns, WHS +0.038 ns, 0 failing endpoints. the 60 MHz side has 8.9 ns to spare |
 
 Vivado 2019.2, part xc7a35tcpg236-1. No IP cores, the whole design is the
 .sv files and two .mem files in this repo.
@@ -138,9 +138,10 @@ the same test in the python model:
   10.3 MHz shows at +300 kHz, tone B at 17 MHz is gone), next biggest thing
   75 dB down.
 
-post route on the xc7a35t-1 from before the second clock, whole board design (ddc + tone source +
-capture fifo + uart): 1410 LUT, 48 LUTRAM, 1584 FF, 10 BRAM, 5 DSP. timing
-closes at 100 MHz with +0.591 ns setup slack and +0.091 ns hold slack. most
+post route on the xc7a35t-1, whole board design (ddc + tone source +
+capture fifo + uart): 1443 LUT, 48 LUTRAM, 1761 FF, 10 BRAM, 5 DSP, 1 MMCM. timing
+closes at 100 MHz with +0.231 ns setup slack and +0.038 ns hold slack. the
+worst path is the datapath reset fanning out to the mixer. most
 of the BRAM is the test harness: the 4096 x 32 capture fifo and the tone
 source's sine table.
 
@@ -166,7 +167,7 @@ board:
     pip install pyserial numpy
     python host/board_test.py COM5 --all --plot
 
-result on my board (Dec 21, one clock version): ID reads back, config reads back, the fifo
+result on my board (Dec 21, two clocks): ID reads back, config reads back, the fifo
 fills to 4096 and stalls the ddc, and 5000 samples at each of R = 16, 32 and
 64 match the model bit for bit. the last 904 of those were made after the
 stall. the plots land in docs/board_capture_R16/32/64.png. (at R = 64 tone A
