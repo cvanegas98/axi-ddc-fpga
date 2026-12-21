@@ -1,0 +1,110 @@
+# axi-ddc-fpga
+
+Digital down converter in SystemVerilog on a Basys 3: real samples in at
+100 MHz, complex baseband (I/Q) out at 100 MHz / 2R. NCO + complex mixer,
+4 stage CIC decimator, and a 32 tap inverse sinc compensation FIR, all
+valid/ready streaming, configured over AXI4-Lite. Every stage is checked
+bit for bit against a fixed point python model, and the board checks
+itself the same way over serial with an on chip test signal.
+
+## at a glance
+
+| | |
+|---|---|
+| what | DDC: NCO + complex mixer -> CIC /R -> comp FIR /2, AXI4-Lite control, on a Basys 3 (Artix-7 xc7a35t) |
+| rates | 100 MHz in, 3.125 / 1.5625 / 0.781 MHz I/Q out (R = 16 / 32 / 64) |
+| nco | 32 bit phase, 0.023 Hz steps, 4096 x 16 sine table in one BRAM (sin and cos off the two ports), 66.8 dBc SFDR |
+| cic | 4 stages, 40 bit, wraps by design, power of 2 gain removed by a rounding shift |
+| fir | 32 taps, 18 bit coefs, symmetric folding (16 multiplies), one DSP per channel time shared, rounds + saturates |
+| response | flat to +-0.011 dB across the passband at every R, FIR stopband 87 dB, worst alias 63 dB down |
+| verified against | a bit exact python model (ints only), per block vectors + whole chain + board level |
+| verification | self checking tb per block, randomized valid/ready stalls incl. long holds, spot mutation tested |
+| on hardware | two tone on chip source -> ddc -> 4096 sample capture fifo -> serial, every sample compared to the model |
+| area / timing | TBD after the first Vivado build |
+
+Vivado 2019.2, part xc7a35tcpg236-1. No IP cores, the whole design is the
+.sv files and two .mem files in this repo.
+
+## what it is
+
+    tone_source --> nco_mixer --> cic_decim --> comp_fir --> capture fifo
+     (2 tones)      (x e^-jwt)    (/16..64)     (/2)         (4096 deep)
+                         ^             ^                          |
+                         '--- ddc_regs (AXI4-Lite) <--------------'
+                                   ^
+                RsRx/RsTx <-> uart_axil_bridge  ('W' / 'R' commands)
+
+ddc_core is the ddc itself (nco_mixer + cic_decim + comp_fir). Everything
+else is there to drive it on the board: the tone source stands in for an
+adc, the fifo catches the output at full speed, and the bridge lets a
+python script on the pc read and write registers.
+
+docs/design.md has the details: fixed point format at every point, why
+each width is what it is, the handshake rules, and the board plan.
+
+## register map
+
+| offset | name      | access | what                                     |
+|--------|-----------|--------|------------------------------------------|
+| 0x00   | ID        | ro     | 0xDDC00100                               |
+| 0x04   | CTRL      | rw     | bit0 CLEAR (pulse), bit1 SRC_EN          |
+| 0x08   | NCO_INC   | rw     | f_nco = NCO_INC * 100 MHz / 2^32         |
+| 0x0C   | LOG2R     | rw     | 4/5/6 (R = 16/32/64), others ignored     |
+| 0x10   | SRC_INC_A | rw     | test tone A step                         |
+| 0x14   | SRC_INC_B | rw     | test tone B step                         |
+| 0x18   | CAP_COUNT | ro     | samples waiting in the capture fifo      |
+| 0x1C   | CAP_DATA  | ro     | pops one sample, {q, i}                  |
+
+## how it's verified
+
+model/ddc_model.py is the judge. Ints only, no floats, one function per
+block. model/gen_vectors.py writes per block vector files from it, and the
+tbs compare every output bit for bit, in order, with no extra outputs
+allowed.
+
+- **tb_nco_mixer**: random input and phase, a phase step that walks every
+  table entry at +max and -max input, dc, a negative frequency.
+- **tb_cic_decim**: random, worst case bit growth at +max and -max, a step,
+  at all three R.
+- **tb_comp_fir**: random, impulses (the output is the coefficients), an
+  input built from the coefficient signs that saturates both directions, dc.
+- **tb_ddc_core**: the whole chain with two tones + noise at all three R.
+- **tb_ddc_uart_top**: the board design pin to pin through a bit banged
+  uart, same steps as the board script.
+
+Every tb randomly drops valid and ready, and sometimes holds ready low for
+50-200 clocks so a finished output has to wait past the next one. Without
+the long holds, deleting the output-full backpressure in the cic or fir
+still passed - with them, it fails. Rounding, saturation and handshake
+mutants were all checked to fail the tbs.
+
+## numbers
+
+model/analyze.py measures these from the model and saves the plots:
+
+- docs/response.png: whole chain response at R = 16/32/64. passband flat to
+  +-0.011 dB, fir stopband 87 dB, worst alias 63 dB down.
+- docs/nco_sfdr.png: 66.8 dBc SFDR, limited by 12 bit phase truncation.
+- docs/board_default.png: the board's default test (nco 10 MHz, tone A at
+  10.3 MHz shows at +300 kHz, tone B at 17 MHz is gone), next biggest thing
+  75 dB down.
+
+## running it
+
+python (numpy, matplotlib for the plots):
+
+    python model/make_tables.py      # rtl/sine_lut.mem + rtl/fir_coefs.mem
+    python model/gen_vectors.py      # vectors/*.txt
+    python model/analyze.py          # docs/*.png + the numbers above
+
+sims, gui: Tools > Run Tcl Script on vivado/create_project.tcl, then Run
+Simulation (default top is tb_ddc_core, every tb is in sim_1 and self
+checking). terminal: `vivado -mode batch -source vivado/run_all_tbs.tcl`
+runs all five and prints PASS/FAIL for each.
+
+board:
+
+    vivado -mode batch -source vivado/build_bitstream.tcl
+    vivado -mode batch -source vivado/program.tcl
+    pip install pyserial numpy
+    python host/board_test.py COM5 --all --plot
