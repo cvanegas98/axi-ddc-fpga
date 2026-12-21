@@ -30,6 +30,8 @@ report_utilization -hierarchical -file [file join $build post_route_util_hier.rp
 report_timing_summary   -file [file join $build post_route_timing.rpt]
 report_timing -sort_by group -max_paths 10 -path_type full_clock_expanded \
               -file [file join $build post_route_paths.rpt]
+# every path between the two clocks, and whether vivado sees a safe crossing
+report_cdc -details     -file [file join $build post_route_cdc.rpt]
 report_drc              -file [file join $build post_route_drc.rpt]
 
 write_bitstream -force [file join $build $top.bit]

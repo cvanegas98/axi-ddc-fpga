@@ -11,6 +11,18 @@
 set_property -dict {PACKAGE_PIN W5 IOSTANDARD LVCMOS33} [get_ports clk]
 create_clock -period 10.000 -name sys_clk -waveform {0.000 5.000} [get_ports clk]
 
+## the 60 MHz register clock. vivado works out the MMCM output by itself, this
+## just gives it a name we can use below
+create_generated_clock -name ctrl_clk [get_pins u_clk/u_mmcm/CLKOUT0]
+
+## paths between the two clocks. they only meet in cfg_cdc and async_fifo,
+## which don't care what phase the clocks are in, so normal setup/hold between
+## them doesn't mean anything. they do need the bits of a gray pointer (and the
+## settings behind req) to show up within one clock of each other, so this is a
+## 10 ns limit on the wires and not a false path, which would allow any delay.
+set_max_delay -datapath_only -from [get_clocks sys_clk]  -to [get_clocks ctrl_clk] 10.0
+set_max_delay -datapath_only -from [get_clocks ctrl_clk] -to [get_clocks sys_clk]  10.0
+
 ## reset - btnC. active high, the Basys 3 buttons pull low and drive high
 ## when pressed
 set_property -dict {PACKAGE_PIN U18 IOSTANDARD LVCMOS33} [get_ports btnC]
@@ -46,7 +58,8 @@ set_property -dict {PACKAGE_PIN L1  IOSTANDARD LVCMOS33} [get_ports {led[15]}]
 ## different oscillator, which is exactly why uart_rx puts two flops on it.
 ## Constraining it would be claiming a relationship that does not exist, so
 ## it gets a false path instead and the synchronizer does the real work.
-## Same for btnC, which goes through its own two flops in the top level.
+## btnC resets the MMCM and its locked output goes through two flops on each
+## clock.
 set_false_path -from [get_ports RsRx]
 set_false_path -from [get_ports btnC]
 
