@@ -28,5 +28,8 @@ jobs:
           python model/gen_vectors.py
           git diff --exit-code
 
+      - name: model vs the float version
+        run: python model/check_float.py
+
       - name: run all testbenches
         run: bash scripts/run_verilator.sh
