@@ -185,6 +185,23 @@ stalls were added.)
 
 All 10 pass in Vivado 2019.2 xsim and in Verilator 5.054.
 
+## fmax
+
+vivado/fmax_sweep.tcl builds ddc_core by itself at a tighter and tighter clock.
+All three runs failed timing, which is fine, period - WNS is how long the
+slowest path really takes:
+
+| period | WNS       | path needs | clock     |
+|-------:|----------:|-----------:|----------:|
+| 8.0 ns | -0.233 ns | 8.23 ns    | 121.5 MHz |
+| 7.0 ns | -1.395 ns | 8.40 ns    | 119.1 MHz |
+| 6.0 ns | -2.394 ns | 8.39 ns    | 119.1 MHz |
+
+So about 120 MHz, enough for the 100 MHz it runs at. It's the same path all
+three times: `x1 * -sin1` in nco_mixer. Negating sin1 is a carry chain, the
+result doesn't fit one DSP so the multiply takes two, and all of that is in one
+clock. 85% of the delay is logic, so better placement won't help it.
+
 ## board plan (no extra hardware)
 
 1. **synthetic source** (built): rtl/tone_source.sv makes two tones from a
@@ -209,11 +226,12 @@ All 10 pass in Vivado 2019.2 xsim and in Verilator 5.054.
 - ~~board run of host/board_test.py --all~~ done Dec 21: bit exact at all 3 R.
 - ~~xsim, timing, report_cdc and a board run for the two clock version~~ done
   Dec 21: 10/10, WNS +0.231 ns, bit exact on the board.
-- report_cdc on that build flagged 2 things, both changed since and waiting on a
-  new build: ASYNC_REG was missing on the uart rx synchronizer, and CLEAR
-  crossed through an AND gate that it didn't recognize. CLEAR is now grabbed on
-  one clock with the settings.
+- ~~the 2 things report_cdc flagged~~ fixed, and gone from the report on the next
+  build. ASYNC_REG was missing on the uart rx synchronizer, and CLEAR crossed
+  through an AND gate that it didn't recognize, now it's grabbed on one clock
+  with the settings. what's left is warnings on the gray pointers and the
+  settings, which are the two patterns explained up in "the two clocks".
 - ~~SVA protocol assertions between the ddc stages and covergroups, like the
   aes repo has~~ done, tb/axis_check.sv and tb_ddc_core.
-- fmax sweep of ddc_core, vivado/fmax_sweep.tcl. not run yet.
+- the mixer's q multiply is the slowest path, see the fmax section.
 - xadc path.

@@ -24,8 +24,8 @@ itself the same way over serial with an on chip test signal.
 | verified against | a bit exact python model (ints only), per block vectors + whole chain + board level |
 | verification | self checking tb for every block in this repo (the uart rx/tx tbs are in the [aes repo](https://github.com/cvanegas98/aes128-axi-fpga)), randomized valid/ready stalls incl. long holds, spot mutation tested |
 | on hardware | two tone on chip source -> ddc -> 4096 sample capture fifo -> serial: 5000 samples at each of R = 16/32/64 bit exact vs the model, 0 mismatches, including the ones made after the full fifo stalled the ddc |
-| area | whole board design post route: 1443 LUT (6.9%), 48 LUTRAM, 1761 FF (4.2%), 10 BRAM (20%), 5 DSP (5.6%), 1 MMCM |
-| timing | closes at 100 MHz: WNS +0.231 ns, WHS +0.038 ns, 0 failing endpoints. the 60 MHz side has 8.9 ns to spare |
+| area | whole board design post route: 1446 LUT (7.0%), 48 LUTRAM, 1762 FF (4.2%), 10 BRAM (20%), 5 DSP (5.6%), 1 MMCM |
+| timing | closes at 100 MHz: WNS +0.838 ns, WHS +0.051 ns, 0 failing endpoints. ddc_core by itself tops out around 120 MHz |
 
 Vivado 2019.2, part xc7a35tcpg236-1. No IP cores, the whole design is the
 .sv files and two .mem files in this repo.
@@ -144,9 +144,9 @@ the same test in the python model:
   75 dB down.
 
 post route on the xc7a35t-1, whole board design (ddc + tone source +
-capture fifo + uart): 1443 LUT, 48 LUTRAM, 1761 FF, 10 BRAM, 5 DSP, 1 MMCM. timing
-closes at 100 MHz with +0.231 ns setup slack and +0.038 ns hold slack. the
-worst path is the datapath reset fanning out to the mixer. most
+capture fifo + uart): 1446 LUT, 48 LUTRAM, 1762 FF, 10 BRAM, 5 DSP, 1 MMCM. timing
+closes at 100 MHz with +0.838 ns setup slack and +0.051 ns hold slack. the
+worst path is the mixer's q multiply (docs/design.md has the fmax sweep). most
 of the BRAM is the test harness: the 4096 x 32 capture fifo and the tone
 source's sine table.
 
