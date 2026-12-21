@@ -83,6 +83,10 @@ mutants were all checked to fail the tbs.
 
 model/analyze.py measures these from the model and saves the plots:
 
+![whole chain frequency response](docs/response.png)
+
+![board default two tone test](docs/board_default.png)
+
 - docs/response.png: whole chain response at R = 16/32/64. passband flat to
   +-0.011 dB, fir stopband 87 dB, worst alias 63 dB down.
 - docs/nco_sfdr.png: 66.8 dBc SFDR, limited by 12 bit phase truncation.
