@@ -15,13 +15,13 @@ itself the same way over serial with an on chip test signal.
 |---|---|
 | what | DDC: NCO + complex mixer -> CIC /R -> comp FIR /2, AXI4-Lite control, on a Basys 3 (Artix-7 xc7a35t) |
 | rates | 100 MHz in, 3.125 / 1.5625 / 0.781 MHz I/Q out (R = 16 / 32 / 64) |
-| nco | 32 bit phase, 0.023 Hz steps, 4096 x 16 sine table in one BRAM (sin and cos off the two ports), 66.8 dBc SFDR |
+| nco | 32 bit phase, 0.023 Hz steps, 4096 x 16 sine table in one BRAM (sin and cos off the two ports), 72 dBc SFDR typical, 68 worst case |
 | cic | 4 stages, 40 bit, wraps by design, power of 2 gain removed by a rounding shift |
 | fir | 32 taps, 18 bit coefs, symmetric folding (16 multiplies), one DSP per channel time shared, rounds + saturates |
 | response | flat to +-0.011 dB across the passband at every R, FIR stopband 87 dB, worst alias 63 dB down |
 | verified against | a bit exact python model (ints only), per block vectors + whole chain + board level |
-| verification | self checking tb per block, randomized valid/ready stalls incl. long holds, spot mutation tested |
-| on hardware | two tone on chip source -> ddc -> 4096 sample capture fifo -> serial: 1024 samples at each of R = 16/32/64 bit exact vs the model, 0 mismatches |
+| verification | self checking tb for every block in this repo (the uart rx/tx tbs are in the [aes repo](https://github.com/cvanegas98/aes128-axi-fpga)), randomized valid/ready stalls incl. long holds, spot mutation tested |
+| on hardware | two tone on chip source -> ddc -> 4096 sample capture fifo -> serial: first 1024 samples at each of R = 16/32/64 bit exact vs the model, 0 mismatches |
 | area | whole board design post route: 1410 LUT (6.8%), 48 LUTRAM, 1584 FF (3.8%), 10 BRAM (20%), 5 DSP (5.6%) |
 | timing | closes at 100 MHz: WNS +0.591 ns, WHS +0.091 ns, 0 failing endpoints |
 
@@ -72,14 +72,25 @@ allowed.
 - **tb_comp_fir**: random, impulses (the output is the coefficients), an
   input built from the coefficient signs that saturates both directions, dc.
 - **tb_ddc_core**: the whole chain with two tones + noise at all three R.
+- **tb_tone_source**: 5000 samples vs the model with SRC_EN switching off
+  and on in the middle.
+- **tb_sync_fifo**: random reads and writes vs a queue, including writes
+  while full and reads while empty.
+- **tb_ddc_regs**: every register through a slow axi master, AW and W in any
+  order, assertions that a response holds until it's taken.
+- **tb_uart_axil_bridge**: 300 random reads and writes against a slow axi
+  slave, junk bytes between commands, assertions on the request side.
 - **tb_ddc_uart_top**: the board design pin to pin through a bit banged
-  uart, same steps as the board script.
+  uart, same steps as the board script. the capture fifo is only 16 deep
+  here, so it fills, stalls the whole chain back to the tone source, and 48
+  of the 64 checked samples come after a stall.
 
-Every tb randomly drops valid and ready, and sometimes holds ready low for
+The datapath tbs randomly drop valid and ready, and sometimes hold ready low for
 50-200 clocks so a finished output has to wait past the next one. Without
 the long holds, deleting the output-full backpressure in the cic or fir
 still passed - with them, it fails. Rounding, saturation and handshake
-mutants were all checked to fail the tbs.
+mutants were all checked to fail the tbs, and so were 14 more in the fifo,
+registers, tone source, bridge and the fifo's backpressure.
 
 ## numbers
 
@@ -87,12 +98,16 @@ model/analyze.py measures these from the model and saves the plots:
 
 ![whole chain frequency response](docs/response.png)
 
-![board default two tone test](docs/board_default.png)
+![two tone test in the python model](docs/model_two_tone.png)
 
 - docs/response.png: whole chain response at R = 16/32/64. passband flat to
   +-0.011 dB, fir stopband 87 dB, worst alias 63 dB down.
-- docs/nco_sfdr.png: 66.8 dBc SFDR, limited by 12 bit phase truncation.
-- docs/board_default.png: the board's default test (nco 10 MHz, tone A at
+- docs/nco_sfdr.png: 71.7 dBc SFDR at 12.35 MHz, limited by 12 bit phase
+  truncation. the worst case step gives 68.3. (this used to say 66.8, which
+  was the fft window leaking and not the nco - a perfect tone measured 66.8
+  too. it's a blackman-harris window now, good to 92 dB.)
+- docs/model_two_tone.png: from the python model, not the board. same
+  settings as the board's default test (nco 10 MHz, tone A at
   10.3 MHz shows at +300 kHz, tone B at 17 MHz is gone), next biggest thing
   75 dB down.
 
@@ -113,7 +128,7 @@ python (numpy, matplotlib for the plots):
 sims, gui: Tools > Run Tcl Script on vivado/create_project.tcl, then Run
 Simulation (default top is tb_ddc_core, every tb is in sim_1 and self
 checking). terminal: `vivado -mode batch -source vivado/run_all_tbs.tcl`
-runs all five and prints PASS/FAIL for each. `bash scripts/run_verilator.sh`
+runs all nine and prints PASS/FAIL for each. `bash scripts/run_verilator.sh`
 does the same in verilator 5, and github actions runs it on every push.
 
 board:
@@ -124,8 +139,10 @@ board:
     python host/board_test.py COM5 --all --plot
 
 result on my board (Dec 21): ID reads back, config reads back, the fifo
-fills to 4096, and 1024 samples at each of R = 16, 32 and 64 match the
-model bit for bit. the plots land in board_capture_R16/32/64.png.
+fills to 4096, and the first 1024 samples at each of R = 16, 32 and 64 match
+the model bit for bit. the script reads 5000 by default now, so it also
+checks samples made after the fifo filled and stalled the ddc. the plots land
+in docs/board_capture_R16/32/64.png.
 
 leds: U16 (led0) heartbeat, E19 (led1) SRC_EN, U19 (led2) capture fifo
 full, led3-15 the fifo count in binary - after a run the fifo is full at

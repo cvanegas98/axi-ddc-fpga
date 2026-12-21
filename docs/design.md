@@ -31,8 +31,8 @@ receiver: an adc samples a wide band and the ddc picks out one channel.
 - i = round(x * cos), q = round(-x * sin), so the output is x * e^(-j phase)
   and a tone at +f_nco lands at dc.
 - dropping the low 20 phase bits is phase truncation. it makes spurs: the
-  rule of thumb is ~6 dB per address bit, and the model measures 66.8 dBc
-  SFDR at 12.35 MHz (docs/nco_sfdr.png). more bits, a quarter wave table, or
+  rule of thumb is ~6 dB per address bit, and the model measures 71.7 dBc
+  SFDR at 12.35 MHz (docs/nco_sfdr.png) and 68.3 dBc at the worst case step. more bits, a quarter wave table, or
   phase dither would push that down. not needed for this.
 - table amplitude is 32767, never -32768, so -sin always fits in 16 bits.
 
@@ -97,7 +97,7 @@ state on an accepted sample, so stalling anything anywhere changes when
 samples come out but never what they are. that's the property the board
 test leans on: the capture fifo fills, stalls the whole chain back to the
 tone source, and the pc reads samples out at serial speed - and they still
-match the model bit for bit.
+match the model bit for bit. (tb_ddc_uart_top does this with a 16 deep fifo.)
 
 - nco_mixer: 3 stage pipeline, one shared enable (`!m_tvalid || m_tready`).
 - cic_decim: only blocks the one input in R that produces an output, and
@@ -131,17 +131,22 @@ floats, written per block so each block's tb gets its own vectors.
 | tb_cic_decim     | 549 outputs: random, worst case growth both signs, step, at R = 16/32/64 |
 | tb_comp_fir      | 1696 outputs: random, impulses (output = the coefs), saturation both ways, dc |
 | tb_ddc_core      | 460 outputs: two tone + noise at all 3 R incl. negative nco, random |
-| tb_ddc_uart_top  | pin to pin over a bit banged uart: ID, register readback, illegal LOG2R, 64 captured samples, repeat after CLEAR |
+| tb_tone_source   | 5000 samples, SRC_EN toggling, ready drops |
+| tb_sync_fifo     | 8 deep, random traffic vs a queue, writes while full, reads while empty |
+| tb_ddc_regs      | every register, slow axi master, AW/W in any order, CLEAR pulse, CAP_DATA pops |
+| tb_uart_axil_bridge | 300 random commands against a slow axi slave, junk between commands |
+| tb_ddc_uart_top  | pin to pin over a bit banged uart: ID, register readback, illegal LOG2R, 64 captured samples through a 16 deep fifo (so most come after a stall), repeat after CLEAR |
 
-Every tb randomly drops input valid and output ready (25%), and now and
-then holds ready low for 50-200 clocks so an output has to sit and wait
+The datapath tbs randomly drop input valid and output ready (25%), and now and
+then hold ready low for 50-200 clocks so an output has to sit and wait
 past the next one. The checks are spot mutation tested: a wrong rounding
 constant, removed saturation, wrong cic shift, a phase that steps on
 unaccepted samples, and both blocks' output-full backpressure removed all
 make the tbs fail. (the backpressure mutants only died after the long
 stalls were added.)
 
-All 5 pass in Vivado 2019.2 xsim and in Verilator 5.020.
+All 9 pass in Verilator 5.020. The first five also passed in Vivado 2019.2
+xsim on Dec 21, before the four newer tbs and the 16 deep fifo were added.
 
 ## board plan (no extra hardware)
 
@@ -165,6 +170,6 @@ All 5 pass in Vivado 2019.2 xsim and in Verilator 5.020.
 - ~~xsim run of all 5 tbs, synth + timing at 100 MHz~~ done Dec 21: all 5
   pass in xsim, timing met (WNS +0.591 ns), numbers in the README.
 - ~~board run of host/board_test.py --all~~ done Dec 21: bit exact at all 3 R.
-- SVA protocol assertions on the stream interfaces and covergroups, like the
+- SVA protocol assertions between the ddc stages and covergroups, like the
   aes repo has.
 - xadc path.
