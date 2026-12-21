@@ -1,5 +1,7 @@
 # axi-ddc-fpga
 
+[![sims](https://github.com/cvanegas98/axi-ddc-fpga/actions/workflows/sims.yml/badge.svg)](https://github.com/cvanegas98/axi-ddc-fpga/actions/workflows/sims.yml)
+
 Digital down converter in SystemVerilog on a Basys 3: real samples in at
 100 MHz, complex baseband (I/Q) out at 100 MHz / 2R. NCO + complex mixer,
 4 stage CIC decimator, and a 32 tap inverse sinc compensation FIR, all
@@ -111,7 +113,8 @@ python (numpy, matplotlib for the plots):
 sims, gui: Tools > Run Tcl Script on vivado/create_project.tcl, then Run
 Simulation (default top is tb_ddc_core, every tb is in sim_1 and self
 checking). terminal: `vivado -mode batch -source vivado/run_all_tbs.tcl`
-runs all five and prints PASS/FAIL for each.
+runs all five and prints PASS/FAIL for each. `bash scripts/run_verilator.sh`
+does the same in verilator 5, and github actions runs it on every push.
 
 board:
 

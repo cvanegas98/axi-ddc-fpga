@@ -19,3 +19,4 @@ board_capture*.png
 
 # verilator
 obj_dir/
+build_verilator/
