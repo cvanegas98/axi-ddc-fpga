@@ -17,10 +17,15 @@ jobs:
           python-version: "3.12"
 
       - name: install
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y verilator
-          pip install numpy
+        run: pip install numpy
+
+      # ubuntu's own verilator is 5.020, too old for covergroups. conda-forge
+      # has a current one
+      - uses: mamba-org/setup-micromamba@v2
+        with:
+          environment-name: sim
+          create-args: verilator=5.054
+          cache-environment: true
 
       - name: model -> tables + vectors, must match the repo
         run: |
@@ -32,4 +37,5 @@ jobs:
         run: python model/check_float.py
 
       - name: run all testbenches
+        shell: bash -el {0}
         run: bash scripts/run_verilator.sh

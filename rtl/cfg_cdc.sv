@@ -1,13 +1,13 @@
 // carries the settings (and CLEAR) from the register clock to the ddc clock.
 //
-// the settings are 100 bits wide, too many to send through synchronizers -
+// the settings are 101 bits wide, too many to send through synchronizers -
 // each bit could land on a different clock and the ddc would run on half of
 // an old setting. so only one wire crosses, req, and the settings just sit
 // still on the other side while it does:
 //
 //   1. send: req goes up, busy blocks any new register writes
 //   2. ddc side sees req (two flops later) and grabs all the settings at once.
-//      if it's a CLEAR it also goes into reset
+//      if it's a CLEAR it goes into reset a clock later
 //   3. ddc side answers with ack, register side sees it and drops req
 //   4. ddc side sees req drop, comes out of reset, drops ack
 //   5. register side sees ack drop, busy goes away
@@ -19,7 +19,7 @@
 `timescale 1ns / 1ps
 
 module cfg_cdc #(
-    parameter int W = 100
+    parameter int W = 101
 ) (
     // register side
     input  logic         ctrl_clk,
@@ -37,7 +37,7 @@ module cfg_cdc #(
     output logic         dp_rst
 );
 
-    logic req, ack;
+    logic req, ack, clear_d;
     (* ASYNC_REG = "TRUE" *) logic [1:0] req_sync, ack_sync;
 
     // ---- register side ----
@@ -61,13 +61,16 @@ module cfg_cdc #(
             req_sync <= '0;
             ack      <= 1'b0;
             cfg_out  <= '0;
+            clear_d  <= 1'b0;
             dp_rst   <= 1'b1;
         end else begin
             req_sync <= {req_sync[0], req};
             ack      <= req_sync[1];
-            if (req_sync[1] && !ack)
+            if (req_sync[1] && !ack) begin
                 cfg_out <= cfg_in;
-            dp_rst   <= req_sync[1] && clear;
+                clear_d <= clear;
+            end
+            dp_rst   <= req_sync[1] && ack && clear_d;
         end
     end
 
