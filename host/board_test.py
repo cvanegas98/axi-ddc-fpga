@@ -9,7 +9,7 @@ bit exact model.
 
 Protocol (uart_axil_bridge): 'W' addr d3 d2 d1 d0 -> 'k',  'R' addr -> d3 d2 d1 d0.
 Order of the bring-up, so the first thing that fails says what's broken:
-  1. ID reads 0xDDC00200            (serial link + bridge + register block)
+  1. ID reads 0xDDC00300            (serial link + bridge + register block)
   2. config writes read back         (write path)
   3. CLEAR + SRC_EN, CAP_COUNT = 4096 (the settings crossed over, the datapath is moving)
   4. N samples match the model       (the datapath is right)
@@ -131,7 +131,7 @@ def main():
     b = Board(a.port)
     print("bring-up")
     v = b.read(ID)
-    step("ID register", v == 0xDDC00200, "0x%08x" % v)
+    step("ID register", v == 0xDDC00300, "0x%08x" % v)
 
     for log2r in ((4, 5, 6) if a.all else (a.log2r,)):
         run(b, a.n, log2r, a.nco, a.fa, a.fb, a.plot)
