@@ -20,7 +20,8 @@ add_files [glob [file join $repo rtl *.mem]]
 # working dir so the tbs find them by bare filename too
 add_files -fileset sim_1 [glob [file join $repo tb *.sv]]
 add_files -fileset sim_1 [glob [file join $repo vectors *.txt]]
-add_files -fileset sim_1 [glob [file join $repo rtl *.mem]]
+# (the .mem files are already in sources_1, which sims use too - adding
+# them to sim_1 again just makes vivado complain they're already in)
 
 # [list ...] because of the space in the repo path, same trap as the aes repo
 add_files -fileset constrs_1 [list [file join $repo constraints basys3.xdc]]
