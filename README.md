@@ -20,7 +20,8 @@ itself the same way over serial with an on chip test signal.
 | verified against | a bit exact python model (ints only), per block vectors + whole chain + board level |
 | verification | self checking tb per block, randomized valid/ready stalls incl. long holds, spot mutation tested |
 | on hardware | two tone on chip source -> ddc -> 4096 sample capture fifo -> serial, every sample compared to the model |
-| area / timing | TBD after the first Vivado build |
+| area | whole board design post route: 1410 LUT (6.8%), 48 LUTRAM, 1584 FF (3.8%), 10 BRAM (20%), 5 DSP (5.6%) |
+| timing | closes at 100 MHz: WNS +0.591 ns, WHS +0.091 ns, 0 failing endpoints |
 
 Vivado 2019.2, part xc7a35tcpg236-1. No IP cores, the whole design is the
 .sv files and two .mem files in this repo.
@@ -88,6 +89,12 @@ model/analyze.py measures these from the model and saves the plots:
 - docs/board_default.png: the board's default test (nco 10 MHz, tone A at
   10.3 MHz shows at +300 kHz, tone B at 17 MHz is gone), next biggest thing
   75 dB down.
+
+post route on the xc7a35t-1, whole board design (ddc + tone source +
+capture fifo + uart): 1410 LUT, 48 LUTRAM, 1584 FF, 10 BRAM, 5 DSP. timing
+closes at 100 MHz with +0.591 ns setup slack and +0.091 ns hold slack. most
+of the BRAM is the test harness: the 4096 x 32 capture fifo and the tone
+source's sine table.
 
 ## running it
 

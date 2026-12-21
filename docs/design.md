@@ -141,8 +141,7 @@ unaccepted samples, and both blocks' output-full backpressure removed all
 make the tbs fail. (the backpressure mutants only died after the long
 stalls were added.)
 
-Run in the container with Verilator 5.020 so far. xsim on the real tools is
-the next check.
+All 5 pass in Vivado 2019.2 xsim and in Verilator 5.020.
 
 ## board plan (no extra hardware)
 
@@ -163,8 +162,8 @@ the next check.
 
 ## not done yet / next
 
-- xsim run of all 5 tbs (vivado/run_all_tbs.tcl), then synth + timing at
-  100 MHz and the real utilization numbers in the README.
+- ~~xsim run of all 5 tbs, synth + timing at 100 MHz~~ done Dec 21: all 5
+  pass in xsim, timing met (WNS +0.591 ns), numbers in the README.
 - board run of host/board_test.py --all.
 - SVA protocol assertions on the stream interfaces and covergroups, like the
   aes repo has.
