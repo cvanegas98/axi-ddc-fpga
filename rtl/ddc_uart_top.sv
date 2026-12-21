@@ -17,7 +17,8 @@
 `timescale 1ns / 1ps
 
 module ddc_uart_top #(
-    parameter int CLKS_PER_BIT = 868    // 100 MHz / 115200
+    parameter int CLKS_PER_BIT = 868,   // 100 MHz / 115200
+    parameter int CAP_DEPTH    = 4096   // power of 2, the tb uses a tiny one
 ) (
     input  logic        clk,
     input  logic        btnC,
@@ -65,6 +66,8 @@ module ddc_uart_top #(
     logic [31:0] nco_inc, src_inc_a, src_inc_b, cap_dout;
     logic [2:0]  log2r;
     logic [12:0] cap_count;
+    logic [$clog2(CAP_DEPTH):0] fifo_count;
+    assign cap_count = 13'(fifo_count);
 
     ddc_regs u_regs (
         .clk, .rst,
@@ -97,10 +100,10 @@ module ddc_uart_top #(
         .m_axis_tdata(ddc_data), .m_axis_tvalid(ddc_valid), .m_axis_tready(!cap_full)
     );
 
-    sync_fifo #(.W(32), .DEPTH(4096)) u_cap (
+    sync_fifo #(.W(32), .DEPTH(CAP_DEPTH)) u_cap (
         .clk, .rst(dp_rst),
         .wr_en(ddc_valid), .din(ddc_data), .full(cap_full),
-        .rd_en(cap_rd), .dout(cap_dout), .empty(cap_empty), .count(cap_count)
+        .rd_en(cap_rd), .dout(cap_dout), .empty(cap_empty), .count(fifo_count)
     );
 
     // leds

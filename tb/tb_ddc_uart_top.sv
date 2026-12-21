@@ -8,7 +8,9 @@
 //
 //   1. ID reads back 0xDDC00100
 //   2. config writes read back, LOG2R ignores an illegal value (7)
-//   3. CLEAR + SRC_EN, the first 64 captured samples match the model
+//   3. CLEAR + SRC_EN, wait for the capture fifo to fill and stall the whole
+//      chain, then read 64 samples. the fifo is only 16 deep here, so 48 of
+//      them were made after a stall, and they still have to match the model
 //   4. CLEAR again, the first 8 come out the same again (repeatable)
 //
 // xsim (from the repo root, vector + .mem files must be in the run dir):
@@ -21,6 +23,7 @@
 module tb_ddc_uart_top;
 
     localparam int CPB = 16;
+    localparam int CAP = 16;       // capture fifo depth, 4096 on the board
 
     logic clk = 0;
     always #5 clk = ~clk;
@@ -28,7 +31,7 @@ module tb_ddc_uart_top;
     logic        btnC = 1, RsRx = 1, RsTx;
     logic [15:0] led;
 
-    ddc_uart_top #(.CLKS_PER_BIT(CPB)) dut (.*);
+    ddc_uart_top #(.CLKS_PER_BIT(CPB), .CAP_DEPTH(CAP)) dut (.*);
 
     int errors = 0;
 
@@ -131,10 +134,12 @@ module tb_ddc_uart_top;
         // 3
         reg_write(8'h04, 32'h3);             // CLEAR + SRC_EN
         reg_read(8'h04, d); check("CTRL", d, 32'h2);
-        // the sim uart is fast enough to beat the fifo, so poll the count
-        // like the host does
+        // wait until the fifo is full, then a while longer so the stall
+        // works its way back to the tone source
         d = 0;
-        while (d < 64) reg_read(8'h18, d);
+        while (d < CAP) reg_read(8'h18, d);
+        repeat (2000) @(posedge clk);
+        reg_read(8'h18, d); check("CAP_COUNT stays full", d, CAP);
         for (int k = 0; k < 64; k++) begin
             reg_read(8'h1C, d);
             check($sformatf("sample %0d", k), d, want[k]);
