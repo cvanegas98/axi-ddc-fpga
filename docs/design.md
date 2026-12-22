@@ -164,7 +164,7 @@ model/check_float.py checks it against a separate float version of the ddc.
 
 | tb               | what                                                    |
 |------------------|---------------------------------------------------------|
-| tb_nco_mixer     | 11392 samples: random, every table entry at +max and -max, dc lo, negative freq |
+| tb_nco_mixer     | 15488 samples: random, every table entry at +max, -max and one that rounds from exactly .5, dc lo, negative freq |
 | tb_cic_decim     | 549 outputs: random, worst case growth both signs, step, at R = 16/32/64 |
 | tb_comp_fir      | 1696 outputs: random, impulses (output = the coefs), saturation both ways, dc |
 | tb_ddc_core      | 460 outputs: two tone + noise at all 3 R incl. negative nco, random. handshake checker on every link, coverage has to be 100%, resets on a full chain |
@@ -188,19 +188,37 @@ All 10 pass in Vivado 2019.2 xsim and in Verilator 5.054.
 ## fmax
 
 vivado/fmax_sweep.tcl builds ddc_core by itself at a tighter and tighter clock.
-All three runs failed timing, which is fine, period - WNS is how long the
-slowest path really takes:
+WNS in ns, before and after fixing the slowest path:
 
-| period | WNS       | path needs | clock     |
-|-------:|----------:|-----------:|----------:|
-| 8.0 ns | -0.233 ns | 8.23 ns    | 121.5 MHz |
-| 7.0 ns | -1.395 ns | 8.40 ns    | 119.1 MHz |
-| 6.0 ns | -2.394 ns | 8.39 ns    | 119.1 MHz |
+| period | clock     | before | after  |
+|-------:|----------:|-------:|-------:|
+| 8.0 ns | 125.0 MHz | -0.233 |        |
+| 7.0 ns | 142.9 MHz | -1.395 | +0.633 |
+| 6.0 ns | 166.7 MHz | -2.394 | +0.063 |
+| 5.0 ns | 200.0 MHz |        | -0.824 |
 
-So about 120 MHz, enough for the 100 MHz it runs at. It's the same path all
-three times: `x1 * -sin1` in nco_mixer. Negating sin1 is a carry chain, the
-result doesn't fit one DSP so the multiply takes two, and all of that is in one
-clock. 85% of the delay is logic, so better placement won't help it.
+**Before**, every run failed. period - WNS is how long the slowest path really
+takes, and all three say 8.2 to 8.4 ns, so about 120 MHz. It was the same path
+every time: `x1 * -sin1` in nco_mixer. Negating sin1 is a carry chain, the
+result doesn't fit one DSP so the multiply took two, and all of that was in one
+clock. 85% of the delay was logic, so better placement wouldn't have helped.
+
+**The fix** is to not negate at all before the multiply. q = round(-x sin) is
+(16384 - x sin) >> 15, so stage 2 does x * sin in one DSP and stage 3 already
+had an adder for the rounding, it just subtracts now. Exactly the same bits
+out, no extra clocks, one less DSP (5 -> 4).
+
+**After**, it meets 166.7 MHz and fails at 200, where the path needs 5.8 ns. So
+the limit is around 170 MHz. The slowest path moved to the fir, and there are
+two of them about as slow as each other: reading the sample buffer into the
+DSP, and the round + saturate at the end. Both could take another register,
+the fir has clocks to spare (it needs ~19 of its 32), but there's no reason to
+at 100 MHz.
+
+On the board build (100 MHz) the slack went from +0.838 to +1.906 ns. The
+slowest path there isn't math anymore, it's the capture fifo's full flag. ready
+goes from there back through the fir, cic and mixer with no register on the
+way. A skid buffer would cut that if it ever mattered.
 
 ## board plan (no extra hardware)
 
@@ -233,5 +251,4 @@ clock. 85% of the delay is logic, so better placement won't help it.
   settings, which are the two patterns explained up in "the two clocks".
 - ~~SVA protocol assertions between the ddc stages and covergroups, like the
   aes repo has~~ done, tb/axis_check.sv and tb_ddc_core.
-- the mixer's q multiply is the slowest path, see the fmax section.
 - xadc path.
