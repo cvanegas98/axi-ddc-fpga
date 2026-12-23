@@ -1,7 +1,7 @@
 // signal generator for the analog input test: one steady 20 kHz sine on GPIO25.
 //
 // board: a plain ESP32 (the S3 doesn't have a DAC, this won't compile on it).
-// arduino IDE with the esp32 board package 3.x.
+// arduino IDE with the esp32 board package (by Espressif). compiles with 4.0.0.
 //
 // wiring, with everything unplugged:
 //
