@@ -16,10 +16,11 @@
 //   0x1C CAP_DATA   ro  pops one captured sample, {q, i}. 0 if empty
 //
 // wstrb is ignored - every register is a whole 32 bit word, the host only
-// ever writes words. slverr never happens, unmapped reads return 0.
+// ever writes words. slverr never happens, unmapped reads return 0. awprot
+// and arprot are here because AXI4-Lite has them, the values are ignored.
 // writes take aw and w together (ready goes up once both are valid), reads
 // answer one clock after the address is taken so CAP_DATA can come out of
-// block ram.
+// block ram. ready and valid all stay low during reset.
 //
 // this whole block is on the 60 MHz register clock, the ddc is on 100 MHz.
 // cfg_cdc carries the settings over. cfg_busy holds off new writes while it
@@ -32,6 +33,7 @@ module ddc_regs (
     input  logic        rst,
 
     input  logic [4:0]  s_axi_awaddr,
+    input  logic [2:0]  s_axi_awprot,
     input  logic        s_axi_awvalid,
     output logic        s_axi_awready,
     input  logic [31:0] s_axi_wdata,
@@ -42,6 +44,7 @@ module ddc_regs (
     output logic        s_axi_bvalid,
     input  logic        s_axi_bready,
     input  logic [4:0]  s_axi_araddr,
+    input  logic [2:0]  s_axi_arprot,
     input  logic        s_axi_arvalid,
     output logic        s_axi_arready,
     output logic [31:0] s_axi_rdata,
@@ -67,19 +70,24 @@ module ddc_regs (
 
     localparam logic [31:0] ID = 32'hDDC0_0300;
 
-    logic       wr, rd_pend, rd_was_cap;
+    logic       wr, rd_pend, rd_was_cap, bvalid, rvalid;
     logic [4:0] rd_addr;
 
     assign s_axi_bresp = 2'b00;
     assign s_axi_rresp = 2'b00;
 
+    // the reset is synchronous, so without !rst a waiting response would stay up
+    // until the next clock edge. AXI wants valid low the whole time
+    assign s_axi_bvalid = bvalid && !rst;
+    assign s_axi_rvalid = rvalid && !rst;
+
     // write: take both channels in the same clock
-    assign s_axi_awready = s_axi_awvalid && s_axi_wvalid && !s_axi_bvalid && !cfg_busy;
+    assign s_axi_awready = s_axi_awvalid && s_axi_wvalid && !bvalid && !cfg_busy && !rst;
     assign s_axi_wready  = s_axi_awready;
     assign wr            = s_axi_awready;
 
     // read: one at a time
-    assign s_axi_arready = !rd_pend && !s_axi_rvalid;
+    assign s_axi_arready = !rd_pend && !rvalid && !rst;
     assign cap_rd        = s_axi_arvalid && s_axi_arready && (s_axi_araddr[4:2] == 3'd7);
 
     always_ff @(posedge clk) begin
@@ -92,8 +100,8 @@ module ddc_regs (
             log2r        <= 3'd5;
             src_inc_a    <= '0;
             src_inc_b    <= '0;
-            s_axi_bvalid <= 1'b0;
-            s_axi_rvalid <= 1'b0;
+            bvalid       <= 1'b0;
+            rvalid       <= 1'b0;
             s_axi_rdata  <= '0;
             rd_pend      <= 1'b0;
             rd_was_cap   <= 1'b0;
@@ -115,9 +123,9 @@ module ddc_regs (
                     3'd5: src_inc_b <= s_axi_wdata;
                     default: ;
                 endcase
-                s_axi_bvalid <= 1'b1;
+                bvalid <= 1'b1;
             end else if (s_axi_bready) begin
-                s_axi_bvalid <= 1'b0;
+                bvalid <= 1'b0;
             end
 
             if (s_axi_arvalid && s_axi_arready) begin
@@ -127,8 +135,8 @@ module ddc_regs (
             end
 
             if (rd_pend) begin
-                rd_pend      <= 1'b0;
-                s_axi_rvalid <= 1'b1;
+                rd_pend <= 1'b0;
+                rvalid  <= 1'b1;
                 case (rd_addr[4:2])
                     3'd0: s_axi_rdata <= ID;
                     3'd1: s_axi_rdata <= {29'd0, src_adc, src_en, 1'b0};
@@ -139,8 +147,8 @@ module ddc_regs (
                     3'd6: s_axi_rdata <= {19'd0, cap_count};
                     3'd7: s_axi_rdata <= rd_was_cap ? cap_dout : 32'd0;
                 endcase
-            end else if (s_axi_rvalid && s_axi_rready) begin
-                s_axi_rvalid <= 1'b0;
+            end else if (rvalid && s_axi_rready) begin
+                rvalid <= 1'b0;
             end
         end
     end

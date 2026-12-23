@@ -20,6 +20,7 @@ module uart_axil_bridge (
     input  logic        tx_busy,
 
     output logic [4:0]  m_axi_awaddr,
+    output logic [2:0]  m_axi_awprot,
     output logic        m_axi_awvalid,
     input  logic        m_axi_awready,
     output logic [31:0] m_axi_wdata,
@@ -30,6 +31,7 @@ module uart_axil_bridge (
     input  logic        m_axi_bvalid,
     output logic        m_axi_bready,
     output logic [4:0]  m_axi_araddr,
+    output logic [2:0]  m_axi_arprot,
     output logic        m_axi_arvalid,
     input  logic        m_axi_arready,
     input  logic [31:0] m_axi_rdata,
@@ -47,6 +49,7 @@ module uart_axil_bridge (
     logic [1:0]  nbytes;      // byte counter for data in / data out
     logic [31:0] word;
     logic [7:0]  addr;
+    logic        awvalid, wvalid, arvalid;
 
     assign m_axi_awaddr = addr[4:0];
     assign m_axi_araddr = addr[4:0];
@@ -54,19 +57,26 @@ module uart_axil_bridge (
     assign m_axi_wstrb  = 4'hf;
     assign m_axi_bready = 1'b1;
     assign m_axi_rready = 1'b1;
+    assign m_axi_awprot = 3'b010;    // plain data access, not secure
+    assign m_axi_arprot = 3'b010;
+
+    // no requests during reset, AXI wants valid low the whole time
+    assign m_axi_awvalid = awvalid && !rst;
+    assign m_axi_wvalid  = wvalid  && !rst;
+    assign m_axi_arvalid = arvalid && !rst;
 
     always_ff @(posedge clk) begin
         if (rst) begin
-            st            <= S_CMD;
-            is_write      <= 1'b0;
-            nbytes        <= '0;
-            word          <= '0;
-            addr          <= '0;
-            m_axi_awvalid <= 1'b0;
-            m_axi_wvalid  <= 1'b0;
-            m_axi_arvalid <= 1'b0;
-            tx_send       <= 1'b0;
-            tx_data       <= '0;
+            st       <= S_CMD;
+            is_write <= 1'b0;
+            nbytes   <= '0;
+            word     <= '0;
+            addr     <= '0;
+            awvalid  <= 1'b0;
+            wvalid   <= 1'b0;
+            arvalid  <= 1'b0;
+            tx_send  <= 1'b0;
+            tx_data  <= '0;
         end else begin
             tx_send <= 1'b0;
 
@@ -87,8 +97,8 @@ module uart_axil_bridge (
                     if (is_write) begin
                         st <= S_DATA;
                     end else begin
-                        m_axi_arvalid <= 1'b1;
-                        st            <= S_READ;
+                        arvalid <= 1'b1;
+                        st      <= S_READ;
                     end
                 end
 
@@ -96,15 +106,15 @@ module uart_axil_bridge (
                     word   <= {word[23:0], rx_data};
                     nbytes <= nbytes + 2'd1;
                     if (nbytes == 2'd3) begin
-                        m_axi_awvalid <= 1'b1;
-                        m_axi_wvalid  <= 1'b1;
-                        st            <= S_WRITE;
+                        awvalid <= 1'b1;
+                        wvalid  <= 1'b1;
+                        st      <= S_WRITE;
                     end
                 end
 
                 S_WRITE: begin
-                    if (m_axi_awready) m_axi_awvalid <= 1'b0;
-                    if (m_axi_wready)  m_axi_wvalid  <= 1'b0;
+                    if (m_axi_awready) awvalid <= 1'b0;
+                    if (m_axi_wready)  wvalid  <= 1'b0;
                     if (m_axi_bvalid) begin
                         word   <= {"k", 24'd0};
                         nbytes <= 2'd3;          // send just one byte
@@ -113,7 +123,7 @@ module uart_axil_bridge (
                 end
 
                 S_READ: begin
-                    if (m_axi_arready) m_axi_arvalid <= 1'b0;
+                    if (m_axi_arready) arvalid <= 1'b0;
                     if (m_axi_rvalid) begin
                         word   <= m_axi_rdata;
                         nbytes <= 2'd0;

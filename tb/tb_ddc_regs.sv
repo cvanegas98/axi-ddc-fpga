@@ -17,6 +17,7 @@ module tb_ddc_regs;
 
     logic        rst = 1;
     logic [4:0]  s_axi_awaddr = 0, s_axi_araddr = 0;
+    logic [2:0]  s_axi_awprot = 0, s_axi_arprot = 0;
     logic        s_axi_awvalid = 0, s_axi_awready;
     logic [31:0] s_axi_wdata = 0, s_axi_rdata;
     logic [3:0]  s_axi_wstrb = 4'hf;
@@ -72,6 +73,16 @@ module tb_ddc_regs;
         (s_axi_rvalid && $stable(s_axi_rdata) && $stable(s_axi_rresp)))
         else begin $display("FAIL R moved before RREADY"); errors++; end
 
+    // nothing answers during reset, not even in the clock it starts in
+    always @(posedge clk or posedge rst) begin
+        #1;
+        if (rst && (s_axi_bvalid || s_axi_rvalid || s_axi_awready || s_axi_wready ||
+                    s_axi_arready || cap_rd)) begin
+            $display("FAIL the bus was alive during reset");
+            errors++;
+        end
+    end
+
     // ---- bus tasks. signals change 1ns after the edge, ready/valid get
     // ---- looked at on the negedge when everything has settled
     task automatic timeout(input string what);
@@ -87,7 +98,7 @@ module tb_ddc_regs;
         w_dly  = $urandom_range(0, 3);
         aw_done = 0; w_done = 0; t = 0;
         while (!(aw_done && w_done)) begin
-            if (t == aw_dly) begin s_axi_awaddr = a; s_axi_awvalid = 1; end
+            if (t == aw_dly) begin s_axi_awaddr = a; s_axi_awprot = 3'($urandom); s_axi_awvalid = 1; end
             if (t == w_dly)  begin s_axi_wdata  = d; s_axi_wvalid  = 1; end
             @(negedge clk);
             aw_ok = s_axi_awvalid && s_axi_awready;
@@ -113,7 +124,7 @@ module tb_ddc_regs;
 
     task automatic axi_read(input logic [4:0] a, output logic [31:0] d);
         int t;
-        s_axi_araddr = a; s_axi_arvalid = 1;
+        s_axi_araddr = a; s_axi_arprot = 3'($urandom); s_axi_arvalid = 1;
         @(negedge clk);
         t = 0;
         while (!s_axi_arready) begin
@@ -227,6 +238,26 @@ module tb_ddc_regs;
         check_reg("CAP_DATA empty again", 5'h1C, 0);
         push(32'h1234_5678);
         check_reg("CAP_DATA after empty", 5'h1C, 32'h1234_5678);
+
+        // reset with a write and a read answer still waiting, and the master
+        // already asking for more. both answers are gone afterwards
+        axi_write(5'h08, 32'h1111);
+        s_axi_awaddr = 5'h08; s_axi_awvalid = 1;
+        s_axi_wdata  = 32'h2222; s_axi_wvalid = 1;
+        s_axi_araddr = 5'h1C; s_axi_arvalid = 1;
+        repeat (4) @(posedge clk);
+        #1;
+        check("answers waiting", {30'd0, s_axi_bvalid, s_axi_rvalid}, 3);
+        #2 rst = 1;
+        repeat (3) @(posedge clk);
+        #1;
+        s_axi_awvalid = 0; s_axi_wvalid = 0; s_axi_arvalid = 0;
+        @(posedge clk); #1;
+        rst = 0;
+        #1 check("answers after reset", {30'd0, s_axi_bvalid, s_axi_rvalid}, 0);
+        check_reg("NCO_INC after reset", 5'h08, 0);
+        axi_write(5'h08, 32'h3333);
+        check_reg("NCO_INC written after reset", 5'h08, 32'h3333);
 
         if (errors == 0) $display("PASS tb_ddc_regs");
         else             $display("FAIL tb_ddc_regs: %0d errors", errors);
