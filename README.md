@@ -50,14 +50,14 @@ each width is what it is, the handshake rules, and the board plan.
 
 | offset | name      | access | what                                     |
 |--------|-----------|--------|------------------------------------------|
-| 0x00   | ID        | ro     | 0xDDC00300                               |
-| 0x04   | CTRL      | rw     | bit0 CLEAR, bit1 SRC_EN, bit2 SRC_ADC    |
+| 0x00   | ID        | ro     | 0xDDC00400                               |
+| 0x04   | CTRL      | rw     | bit0 CLEAR, bit1 SRC_EN, bit2 SRC_ADC, bit3 FM |
 | 0x08   | NCO_INC   | rw     | f_nco = NCO_INC * 100 MHz / 2^32         |
 | 0x0C   | LOG2R     | rw     | 4/5/6 (R = 16/32/64), others ignored     |
 | 0x10   | SRC_INC_A | rw     | test tone A step                         |
 | 0x14   | SRC_INC_B | rw     | test tone B step                         |
 | 0x18   | CAP_COUNT | ro     | samples waiting in the capture fifo      |
-| 0x1C   | CAP_DATA  | ro     | pops one sample, {q, i}                  |
+| 0x1C   | CAP_DATA  | ro     | pops one sample, {q, i}. with FM on, two message samples |
 
 writing CTRL is what sends the settings (NCO_INC, LOG2R, SRC_INC_A/B) over to
 the ddc's clock, all at once. until then the ddc keeps running on the old
@@ -82,6 +82,8 @@ it on every push.
   at all three R.
 - **tb_comp_fir**: random, impulses (the output is the coefficients), an
   input built from the coefficient signs that saturates both directions, dc.
+- **tb_fm_demod**: a real looking fm signal, random, every corner of i and q,
+  half turns (the most the angle can move), and a signal of a few LSBs.
 - **tb_ddc_core**: the whole chain with two tones + noise at all three R.
   tb/axis_check.sv sits on every link between the blocks and checks the
   valid/ready rules on every clock (valid stays up and data holds still until
@@ -109,7 +111,8 @@ it on every push.
   uart, same steps as the board script. the capture fifo is only 16 deep
   here, so it fills, stalls the whole chain back to the tone source, and 48
   of the 64 checked samples come after a stall. then 40 more CLEARs with the
-  two clocks lined up differently each time, then the analog input.
+  two clocks lined up differently each time, then the analog input, then the fm
+  receiver.
 
 The datapath tbs randomly drop valid and ready, and sometimes hold ready low for
 50-200 clocks so a finished output has to wait past the next one. Without
@@ -201,7 +204,7 @@ python (numpy, matplotlib for the plots):
 sims, gui: Tools > Run Tcl Script on vivado/create_project.tcl, then Run
 Simulation (default top is tb_ddc_core, every tb is in sim_1 and self
 checking). terminal: `vivado -mode batch -source vivado/run_all_tbs.tcl`
-runs all eleven and prints PASS/FAIL for each. `bash scripts/run_verilator.sh`
+runs all twelve and prints PASS/FAIL for each. `bash scripts/run_verilator.sh`
 does the same in verilator (5.054 or newer), and github actions runs it on every push.
 `bash scripts/lint.sh` turns every verilator warning on for the rtl and fails on
 any of them. the ones that are fine are in scripts/lint.vlt with the reason.
@@ -226,6 +229,17 @@ board (Dec 23):
     tone found                         ok at 19948 Hz, -18.0 dBFS, 61.7 dB over the next thing
     nco -2000 Hz moves it +2000 Hz     ok moved +1997 Hz
     gone when tuned 100 kHz away       ok -86.9 dBFS left
+
+fm receiver (same wiring, put host/esp32_fm/esp32_fm.ino on the ESP32):
+
+    python host/board_test.py COM5 --fm
+    python host/fm_test.py COM5 --save
+
+the first one is bit exact against the model with the test tones. in the second
+the ESP32 plays a one second tune on a 20 kHz fm carrier, and the fpga gets the
+tune back: rtl/fm_demod.sv takes the angle of every ddc sample with a cordic,
+and how far it turned since the last one is the message. the script checks every
+note, and --save writes what the fpga heard to a wav file.
 
 result of board_test.py on my board (Dec 23): ID reads back, config reads back, the fifo
 fills to 4096 and stalls the ddc, and 5000 samples at each of R = 16, 32 and
