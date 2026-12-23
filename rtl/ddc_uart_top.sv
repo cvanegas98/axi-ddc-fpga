@@ -4,6 +4,7 @@
 //                                            |  config
 //   tone_source or                         |
 //   xadc_source --axis--> ddc_core --axis--> capture fifo (4096 x {q,i})
+//                                  \-> fm_demod -^  (CTRL bit 3 picks)
 //                                            |  CAP_DATA reads
 //   RsTx <- uart_tx <- uart_axil_bridge <----'
 //
@@ -80,7 +81,7 @@ module ddc_uart_top #(
         .m_axi_rdata(rdata), .m_axi_rresp(rresp), .m_axi_rvalid(rvalid), .m_axi_rready(rready)
     );
 
-    logic        cfg_send, cfg_busy, clear, src_en, src_adc, cap_rd, cap_empty, cap_full;
+    logic        cfg_send, cfg_busy, clear, src_en, src_adc, fm, cap_rd, cap_empty, cap_full;
     logic [31:0] nco_inc, src_inc_a, src_inc_b, cap_dout;
     logic [2:0]  log2r;
     logic [12:0] cap_count;
@@ -94,29 +95,29 @@ module ddc_uart_top #(
         .s_axi_bresp(bresp), .s_axi_bvalid(bvalid), .s_axi_bready(bready),
         .s_axi_araddr(araddr), .s_axi_arprot(arprot), .s_axi_arvalid(arvalid), .s_axi_arready(arready),
         .s_axi_rdata(rdata), .s_axi_rresp(rresp), .s_axi_rvalid(rvalid), .s_axi_rready(rready),
-        .cfg_send, .cfg_busy, .clear, .src_en, .src_adc, .nco_inc, .log2r, .src_inc_a, .src_inc_b,
+        .cfg_send, .cfg_busy, .clear, .src_en, .src_adc, .fm, .nco_inc, .log2r, .src_inc_a, .src_inc_b,
         .cap_count, .cap_empty, .cap_dout, .cap_rd
     );
 
     // ---- settings cross to the 100 MHz side ----
-    logic        dp_rst, fifo_rst, d_src_en, d_src_adc;
+    logic        dp_rst, fifo_rst, d_src_en, d_src_adc, d_fm;
     logic [31:0] d_nco_inc, d_src_inc_a, d_src_inc_b;
     logic [2:0]  d_log2r;
 
-    cfg_cdc #(.W(101)) u_cfg (
+    cfg_cdc #(.W(102)) u_cfg (
         .ctrl_clk, .ctrl_rst,
         .send(cfg_send), .clear, .busy(cfg_busy), .fifo_rst,
-        .cfg_in({src_adc, src_en, log2r, nco_inc, src_inc_a, src_inc_b}),
+        .cfg_in({fm, src_adc, src_en, log2r, nco_inc, src_inc_a, src_inc_b}),
         .ddc_clk(clk), .ddc_rst,
-        .cfg_out({d_src_adc, d_src_en, d_log2r, d_nco_inc, d_src_inc_a, d_src_inc_b}),
+        .cfg_out({d_fm, d_src_adc, d_src_en, d_log2r, d_nco_inc, d_src_inc_a, d_src_inc_b}),
         .dp_rst
     );
 
     // ---- 100 MHz side, all reset by CLEAR too ----
     logic [15:0] src_data, tone_data, adc_data;
     logic        src_valid, src_ready, tone_valid, adc_valid;
-    logic [31:0] ddc_data;
-    logic        ddc_valid;
+    logic [31:0] ddc_data, fm_data, cap_din;
+    logic        ddc_valid, ddc_ready, fm_valid, fm_ready, cap_wr;
 
     tone_source u_src (
         .clk, .rst(dp_rst), .en(d_src_en && !d_src_adc), .inc_a(d_src_inc_a), .inc_b(d_src_inc_b),
@@ -135,13 +136,24 @@ module ddc_uart_top #(
     ddc_core u_ddc (
         .clk, .rst(dp_rst), .nco_inc(d_nco_inc), .log2r(d_log2r),
         .s_axis_tdata(src_data), .s_axis_tvalid(src_valid), .s_axis_tready(src_ready),
-        .m_axis_tdata(ddc_data), .m_axis_tvalid(ddc_valid), .m_axis_tready(!cap_full)
+        .m_axis_tdata(ddc_data), .m_axis_tvalid(ddc_valid), .m_axis_tready(ddc_ready)
     );
+
+    fm_demod u_fm (
+        .clk, .rst(dp_rst),
+        .s_tdata(ddc_data), .s_tvalid(ddc_valid && d_fm), .s_tready(fm_ready),
+        .m_tdata(fm_data), .m_tvalid(fm_valid), .m_tready(!cap_full)
+    );
+
+    // the fifo gets the ddc's samples or the fm receiver's
+    assign ddc_ready = d_fm ? fm_ready : !cap_full;
+    assign cap_din   = d_fm ? fm_data  : ddc_data;
+    assign cap_wr    = d_fm ? fm_valid : ddc_valid;
 
     // ---- samples cross back ----
     async_fifo #(.W(32), .DEPTH(CAP_DEPTH)) u_cap (
         .wclk(clk), .wrst(dp_rst),
-        .wr_en(ddc_valid), .din(ddc_data), .full(cap_full),
+        .wr_en(cap_wr), .din(cap_din), .full(cap_full),
         .rclk(ctrl_clk), .rrst(fifo_rst),
         .rd_en(cap_rd), .dout(cap_dout), .empty(cap_empty), .rcount(fifo_count)
     );

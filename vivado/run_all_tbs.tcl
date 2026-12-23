@@ -15,7 +15,7 @@ foreach f [concat [glob [file join $repo vectors *.txt]] [glob [file join $repo 
 
 set rtl [concat [glob [file join $repo rtl *.sv]] [glob [file join $repo rtl uart *.sv]]]
 set results {}
-foreach tb {tb_nco_mixer tb_cic_decim tb_comp_fir tb_ddc_core tb_tone_source
+foreach tb {tb_nco_mixer tb_cic_decim tb_comp_fir tb_fm_demod tb_ddc_core tb_tone_source
             tb_async_fifo tb_cfg_cdc tb_ddc_regs tb_xadc_source tb_uart_axil_bridge tb_ddc_uart_top} {
     exec xvlog -sv {*}$rtl [file join $repo tb axis_check.sv] [file join $repo tb fake_xadc.sv] [file join $repo tb $tb.sv] >@ stdout
     exec xelab $tb -s ${tb}_sim -timescale 1ns/1ps >@ stdout

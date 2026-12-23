@@ -1,6 +1,6 @@
 // carries the settings (and CLEAR) from the register clock to the ddc clock.
 //
-// the settings are 101 bits wide, too many to send through synchronizers -
+// the settings are 102 bits wide, too many to send through synchronizers -
 // each bit could land on a different clock and the ddc would run on half of
 // an old setting. so only one wire crosses, req, and the settings just sit
 // still on the other side while it does:
@@ -19,7 +19,7 @@
 `timescale 1ns / 1ps
 
 module cfg_cdc #(
-    parameter int W = 101
+    parameter int W = 102
 ) (
     // register side
     input  logic         ctrl_clk,

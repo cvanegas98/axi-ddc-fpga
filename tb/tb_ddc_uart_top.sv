@@ -6,7 +6,7 @@
 // file, not built out of the design's own uart_rx/uart_tx, so a shared
 // mistake can't cancel out.
 //
-//   1. ID reads back 0xDDC00300
+//   1. ID reads back 0xDDC00400
 //   2. config writes read back, LOG2R ignores an illegal value (7)
 //   3. CLEAR + SRC_EN, wait for the capture fifo to fill and stall the whole
 //      chain, then read 64 samples. the fifo is only 16 deep here, so 48 of
@@ -16,6 +16,8 @@
 //   6. CLEAR with SRC_EN off leaves the fifo empty
 //   7. switch to the analog input (tb/fake_xadc.sv), 0.75 V and 0.25 V come
 //      out as +half and -half scale, then back to the tone, still bit exact
+//   8. fm receiver on, 40 words from it match the model, most of them after
+//      the fifo filled up. then off again
 //
 // xsim (from the repo root, vector + .mem files must be in the run dir):
 //   xvlog -sv rtl/*.sv rtl/uart/*.sv tb/axis_check.sv tb/fake_xadc.sv tb/tb_ddc_uart_top.sv
@@ -46,8 +48,10 @@ module tb_ddc_uart_top;
     // handshake rules on the streams around the ddc, CLEARs included
     axis_check #(.NAME("tone source to ddc"), .W(16)) chk_src (.clk, .rst(dut.dp_rst),
         .valid(dut.src_valid), .ready(dut.src_ready), .data(dut.src_data));
-    axis_check #(.NAME("ddc to fifo"), .W(32)) chk_out (.clk, .rst(dut.dp_rst),
-        .valid(dut.ddc_valid), .ready(!dut.cap_full), .data(dut.ddc_data));
+    axis_check #(.NAME("ddc out"), .W(32)) chk_out (.clk, .rst(dut.dp_rst),
+        .valid(dut.ddc_valid), .ready(dut.ddc_ready), .data(dut.ddc_data));
+    axis_check #(.NAME("into the fifo"), .W(32)) chk_cap (.clk, .rst(dut.dp_rst),
+        .valid(dut.cap_wr), .ready(!dut.cap_full), .data(dut.cap_din));
 
     // ---- 8N1 bit banging ----
     task automatic send_byte(input logic [7:0] b);
@@ -135,6 +139,8 @@ module tb_ddc_uart_top;
     // ---- the test ----
     logic [31:0] cfg_nco, cfg_log2r, cfg_a, cfg_b, d;
     logic [31:0] want [64];
+    logic [31:0] fm_nco, fm_log2r, fm_a, fm_b;
+    logic [31:0] fm_want [64];
 
     initial begin
         int fd;
@@ -143,13 +149,18 @@ module tb_ddc_uart_top;
         void'($fscanf(fd, "%h %h %h %h\n", cfg_nco, cfg_log2r, cfg_a, cfg_b));
         for (int k = 0; k < 64; k++) void'($fscanf(fd, "%h\n", want[k]));
         $fclose(fd);
+        fd = $fopen("fm_uart_top.txt", "r");
+        if (fd == 0) $fatal(1, "can't open fm_uart_top.txt");
+        void'($fscanf(fd, "%h %h %h %h\n", fm_nco, fm_log2r, fm_a, fm_b));
+        for (int k = 0; k < 64; k++) void'($fscanf(fd, "%h\n", fm_want[k]));
+        $fclose(fd);
 
         #200 btnC = 0;
         #200;
 
         // 1
         reg_read(8'h00, d);
-        check("ID", d, 32'hDDC0_0300);
+        check("ID", d, 32'hDDC0_0400);
         reg_read(8'h0C, d);
         check("LOG2R reset value", d, 5);
 
@@ -227,7 +238,31 @@ module tb_ddc_uart_top;
             check($sformatf("back on the tone, sample %0d", k), d, want[k]);
         end
 
-        errors += chk_src.errors + chk_out.errors;
+        // 8. fm receiver
+        reg_write(8'h08, fm_nco);
+        reg_write(8'h0C, fm_log2r);
+        reg_write(8'h10, fm_a);
+        reg_write(8'h14, fm_b);
+        reg_write(8'h04, 32'hB);             // CLEAR + SRC_EN + FM
+        d = 0;
+        while (d < CAP) reg_read(8'h18, d);
+        repeat (2000) @(posedge clk);
+        for (int k = 0; k < 40; k++) begin
+            reg_read(8'h1C, d);
+            check($sformatf("fm word %0d", k), d, fm_want[k]);
+        end
+        reg_read(8'h04, d); check("CTRL with fm", d, 32'hA);
+        reg_write(8'h08, cfg_nco);
+        reg_write(8'h0C, cfg_log2r);
+        reg_write(8'h10, cfg_a);
+        reg_write(8'h14, cfg_b);
+        reg_write(8'h04, 32'h3);
+        for (int k = 0; k < 24; k++) begin
+            reg_read(8'h1C, d);
+            check($sformatf("fm off again, sample %0d", k), d, want[k]);
+        end
+
+        errors += chk_src.errors + chk_out.errors + chk_cap.errors;
         if (errors == 0) $display("PASS tb_ddc_uart_top");
         else             $display("FAIL tb_ddc_uart_top: %0d errors", errors);
         $finish;

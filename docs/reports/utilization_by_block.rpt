@@ -1,7 +1,7 @@
 Copyright 1986-2019 Xilinx, Inc. All Rights Reserved.
 --------------------------------------------------------------------------------------------------------------------------------------------------
 | Tool Version : Vivado v.2019.2 (win64) Build 2708876 Wed Nov  6 21:40:23 MST 2019
-| Date         : Wed Dec 23 13:43:22 2026
+| Date         : Wed Dec 23 13:54:57 2026
 | Command      : report_utilization -hierarchical -file post_route_util_hier.rpt
 | Design       : ddc_uart_top
 | Device       : 7a35tcpg236-1
@@ -20,21 +20,22 @@ Table of Contents
 +------------------+------------------+------------+------------+---------+------+------+--------+--------+--------------+
 |     Instance     |      Module      | Total LUTs | Logic LUTs | LUTRAMs | SRLs |  FFs | RAMB36 | RAMB18 | DSP48 Blocks |
 +------------------+------------------+------------+------------+---------+------+------+--------+--------+--------------+
-| ddc_uart_top     |            (top) |       1446 |       1398 |      48 |    0 | 1757 |     10 |      0 |            4 |
-|   (ddc_uart_top) |            (top) |          2 |          2 |       0 |    0 |   31 |      2 |      0 |            0 |
+| ddc_uart_top     |            (top) |       1744 |       1696 |      48 |    0 | 1925 |     10 |      0 |            4 |
+|   (ddc_uart_top) |            (top) |          1 |          1 |       0 |    0 |   31 |      0 |      0 |            0 |
 |   u_adc          |      xadc_source |         10 |         10 |       0 |    0 |   13 |      0 |      0 |            0 |
-|   u_bridge       | uart_axil_bridge |         71 |         71 |       0 |    0 |   53 |      0 |      0 |            0 |
-|   u_cap          |       async_fifo |         48 |         48 |       0 |    0 |  116 |      4 |      0 |            0 |
-|   u_cfg          |          cfg_cdc |        100 |        100 |       0 |    0 |  109 |      0 |      0 |            0 |
+|   u_bridge       | uart_axil_bridge |         73 |         73 |       0 |    0 |   53 |      0 |      0 |            0 |
+|   u_cap          |       async_fifo |         46 |         46 |       0 |    0 |  116 |      4 |      0 |            0 |
+|   u_cfg          |          cfg_cdc |        105 |        105 |       0 |    0 |  110 |      0 |      0 |            0 |
 |   u_clk          |          clk_gen |          1 |          1 |       0 |    0 |    0 |      0 |      0 |            0 |
-|   u_ddc          |         ddc_core |        986 |        938 |      48 |    0 | 1153 |      4 |      0 |            4 |
-|     u_cic        |        cic_decim |        693 |        693 |       0 |    0 | 1056 |      0 |      0 |            0 |
-|     u_fir        |         comp_fir |        171 |        123 |      48 |    0 |   62 |      0 |      0 |            2 |
-|     u_mix        |        nco_mixer |        123 |        123 |       0 |    0 |   35 |      4 |      0 |            2 |
-|   u_regs         |         ddc_regs |         74 |         74 |       0 |    0 |  142 |      0 |      0 |            0 |
-|   u_rx           |          uart_rx |         36 |         36 |       0 |    0 |   34 |      0 |      0 |            0 |
-|   u_src          |      tone_source |         99 |         99 |       0 |    0 |   82 |      0 |      0 |            0 |
-|   u_tx           |          uart_tx |         28 |         28 |       0 |    0 |   24 |      0 |      0 |            0 |
+|   u_ddc          |         ddc_core |       1017 |        969 |      48 |    0 | 1153 |      4 |      0 |            4 |
+|     u_cic        |        cic_decim |        692 |        692 |       0 |    0 | 1056 |      0 |      0 |            0 |
+|     u_fir        |         comp_fir |        206 |        158 |      48 |    0 |   62 |      0 |      0 |            2 |
+|     u_mix        |        nco_mixer |        119 |        119 |       0 |    0 |   35 |      4 |      0 |            2 |
+|   u_fm           |         fm_demod |        266 |        266 |       0 |    0 |  165 |      0 |      0 |            0 |
+|   u_regs         |         ddc_regs |         73 |         73 |       0 |    0 |  144 |      0 |      0 |            0 |
+|   u_rx           |          uart_rx |         35 |         35 |       0 |    0 |   34 |      0 |      0 |            0 |
+|   u_src          |      tone_source |         97 |         97 |       0 |    0 |   82 |      2 |      0 |            0 |
+|   u_tx           |          uart_tx |         25 |         25 |       0 |    0 |   24 |      0 |      0 |            0 |
 +------------------+------------------+------------+------------+---------+------+------+--------+--------+--------------+
 * Note: The sum of lower-level cells may be larger than their parent cells total, due to cross-hierarchy LUT combining
 

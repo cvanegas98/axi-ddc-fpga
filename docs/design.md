@@ -74,6 +74,35 @@ receiver: an adc samples a wide band and the ddc picks out one channel.
   reset/CLEAR it zeroes itself in 32 clocks so outputs match the model,
   which starts from zeros.
 
+### fm receiver (rtl/fm_demod.sv)
+
+After the ddc, on when CTRL bit 3 is set. In fm the message is in how fast the
+carrier's angle turns, so: angle of each sample, minus the angle before it.
+
+- the angle is atan2(q, i), from a cordic. it turns the point towards angle 0
+  in steps of atan(1), atan(1/2), atan(1/4)... and adds up how far it went.
+  shifts and adds only, no DSPs. one step per clock, 16 steps, 18 clocks per
+  sample. the ddc makes a sample every 2R = 32 clocks at the fastest.
+- the steps add up to +-99 degrees, so points on the left half get turned half a
+  turn first.
+- a cordic makes the point 1.65x longer. with both i and q at full scale that's
+  2.33x, so x and y get 2 more bits on top. 4 more on the bottom keep the shifts
+  from losing much.
+- the angle is 20 bits and 2^20 is a full turn, so the subtraction wraps around
+  by itself.
+- 4 differences get added up. that averages them and drops the rate by 4, so
+  4096 words of fifo hold 1.09 s of message instead of 0.14 s (two 16 bit
+  samples per word). it's a crude filter: 1 kHz comes out 2.4% small. fine for
+  notes, voice would want a real fir here.
+- out: 16 bits, 65536 = the ddc's output rate. 0.46 Hz per LSB on the analog
+  input.
+- how loud the signal is doesn't matter, only the angle is used.
+
+What it's set up for on the analog input: 30 ksps out of the ddc, flat to
++-6 kHz. An fm signal takes up about 2 x (deviation + highest message
+frequency). With +-2.5 kHz and notes up to 1047 Hz that's 7.1 kHz, so it fits.
+The ESP32 makes it at 250 ksps with its DAC and DMA, timed by its crystal.
+
 ## fixed point summary
 
 | point             | format     | bits | rounding           | overflow                 |
@@ -89,6 +118,9 @@ receiver: an adc samples a wide band and the ddc picks out one channel.
 | fir product       | Q3.32      | 35   | -                  | can't                    |
 | fir accumulator   | Q8.32      | 40   | -                  | can't                    |
 | fir out           | Q1.15      | 16   | half up, >> 17     | saturates                |
+| cordic x, y       | Q3.19      | 22   | shifts round down  | can't                    |
+| angle             | turns/2^20 | 20   | -                  | wraps, a full turn is 0  |
+| message out       | rate/2^16  | 16   | down, >> 6         | can't                    |
 
 ## handshakes
 
@@ -114,7 +146,7 @@ its own. Nothing in the uart or registers needs 100 MHz.
 
 Two things cross:
 
-- **settings, 60 -> 100 (rtl/cfg_cdc.sv).** 101 bits can't go through
+- **settings, 60 -> 100 (rtl/cfg_cdc.sv).** 102 bits can't go through
   synchronizers, each bit could land on a different clock. So one wire
   crosses (req, two flops), and the settings hold still behind it. The ddc
   side copies them all on one clock and answers with ack. The registers
@@ -143,14 +175,14 @@ vivado/build_bitstream.tcl writes report_cdc to post_route_cdc.rpt.
 
 | offset | name      | access | what                                           |
 |--------|-----------|--------|------------------------------------------------|
-| 0x00   | ID        | ro     | 0xDDC00300                                     |
-| 0x04   | CTRL      | rw     | bit0 CLEAR (reads 0), SRC_EN, bit2 SRC_ADC    |
+| 0x00   | ID        | ro     | 0xDDC00400                                     |
+| 0x04   | CTRL      | rw     | bit0 CLEAR (reads 0), SRC_EN, bit2 SRC_ADC, bit3 FM |
 | 0x08   | NCO_INC   | rw     | f_nco = NCO_INC * 100 MHz / 2^32               |
 | 0x0C   | LOG2R     | rw     | 4/5/6, other values ignored. reset 5           |
 | 0x10   | SRC_INC_A | rw     | test tone A step                               |
 | 0x14   | SRC_INC_B | rw     | test tone B step                               |
 | 0x18   | CAP_COUNT | ro     | samples in the capture fifo                    |
-| 0x1C   | CAP_DATA  | ro     | pops one {q, i} sample                         |
+| 0x1C   | CAP_DATA  | ro     | pops one {q, i} sample, or two message samples |
 
 Settings don't reach the ddc until CTRL is written, then they all switch on
 the same clock. Change LOG2R / NCO_INC, then CLEAR. CLEAR resets the datapath, the tone
@@ -173,6 +205,7 @@ model/check_float.py checks it against a separate float version of the ddc.
 | tb_nco_mixer     | 15488 samples: random, every table entry at +max, -max and one that rounds from exactly .5, dc lo, negative freq |
 | tb_cic_decim     | 549 outputs: random, worst case growth both signs, step, at R = 16/32/64 |
 | tb_comp_fir      | 1696 outputs: random, impulses (output = the coefs), saturation both ways, dc |
+| tb_fm_demod      | 895 words: fm signal, random, corners and 0,0, half turns, a few LSBs of signal |
 | tb_ddc_core      | 460 outputs: two tone + noise at all 3 R incl. negative nco, random. handshake checker on every link, coverage has to be 100%, resets on a full chain |
 | tb_tone_source   | 5000 samples, SRC_EN toggling, ready drops |
 | tb_async_fifo    | 8 deep, 5 clock ratios, random traffic vs a queue, writes while full, reads while empty, pointers move one bit at a time |
@@ -180,7 +213,7 @@ model/check_float.py checks it against a separate float version of the ddc.
 | tb_ddc_regs      | every register, slow axi master, AW/W in any order, settings hold still while crossing, CAP_DATA pops |
 | tb_xadc_source   | 500 random voltages through tb/fake_xadc.sv, 104 clocks apart, stalls drop new samples and keep the old one |
 | tb_uart_axil_bridge | 300 random commands against a slow axi slave, junk between commands |
-| tb_ddc_uart_top  | pin to pin over a bit banged uart: ID, register readback, illegal LOG2R, 64 captured samples through a 16 deep fifo (so most come after a stall), 41 more runs after CLEAR, source off, two voltages on the analog input |
+| tb_ddc_uart_top  | pin to pin over a bit banged uart: ID, register readback, illegal LOG2R, 64 captured samples through a 16 deep fifo (so most come after a stall), 41 more runs after CLEAR, source off, two voltages on the analog input, 40 words from the fm receiver |
 
 The datapath tbs randomly drop input valid and output ready (25%), and now and
 then hold ready low for 50-200 clocks so an output has to sit and wait
@@ -190,7 +223,7 @@ unaccepted samples, and both blocks' output-full backpressure removed all
 make the tbs fail. (the backpressure mutants only died after the long
 stalls were added.)
 
-All 11 pass in Vivado 2019.2 xsim and in Verilator 5.054.
+All 12 pass in Vivado 2019.2 xsim and in Verilator 5.054.
 
 ## fmax
 
@@ -226,7 +259,9 @@ On the board build (100 MHz) the slack went from +0.838 to +1.906 ns. The
 slowest path there isn't math anymore, it's the capture fifo's full flag. ready
 goes from there back through the fir, cic and mixer with no register on the
 way. A skid buffer would cut that if it ever mattered. (With the
-analog input added it's +1.222 ns, and the slowest path is still that one.)
+analog input added it was +1.222 ns, still that path. With the fm receiver it's
++1.339 ns, and the slowest path is the ddc's reset going to every cic register,
+94% of it is wire.)
 
 ## board plan
 
@@ -257,7 +292,12 @@ analog input added it's +1.222 ns, and the slowest path is still that one.)
      the mixer splits a real tone in two halves, another 6 dB.
    - moving the nco 2 kHz moved it 1997 Hz, and an fft bin is 7 Hz, so that's
      as close as this can see. tuned 100 kHz away what's left is 69 dB lower.
-3. optional upgrade: Pmod AD1 / I2S2 for a faster or audio band adc. not
+3. **fm receiver** (built, works on the board): same wiring, the ESP32 plays a
+   tune on a 20 kHz fm carrier and host/fm_test.py checks what comes out of
+   fm_demod. Dec 23: every note within 0.1 Hz, rests at 29 Hz rms or less where
+   a note is +-2500. The +-2441 Hz it measures is about what averaging 4 does to
+   notes this high.
+4. optional upgrade: Pmod AD1 / I2S2 for a faster or audio band adc. not
    needed for anything above.
 
 ## not done yet / next
@@ -276,3 +316,5 @@ analog input added it's +1.222 ns, and the slowest path is still that one.)
   aes repo has~~ done, tb/axis_check.sv and tb_ddc_core.
 - ~~xsim, vivado and board run with the analog input~~ done Dec 23: 11/11, WNS
   +1.222 ns, still bit exact on the test tones, and it finds the ESP32's tone.
+- ~~xsim, vivado and board run with the fm receiver~~ done Dec 23: 12/12, WNS
+  +1.339 ns, bit exact with it on and off, and every note of the ESP32's tune.

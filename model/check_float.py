@@ -67,4 +67,21 @@ for log2r in (4, 5, 6):
               f"model matches the float version to {snr:.1f} dB, "
               f"gain {abs(gain):.5f}, angle {np.degrees(np.angle(gain)):+.3f} deg")
 
+# the fm receiver against np.angle, which is an exact atan2. a carrier with a
+# 1 kHz message on it, at the levels and rates the ESP32 test uses
+fout = 100e6 / 104 / 32
+n = np.arange(8000)
+f = 2500 * np.sin(2 * np.pi * 1000 / fout * n)
+z = 6000 * np.exp(2j * np.pi * np.cumsum(f) / fout)
+i, q = np.round(z.real), np.round(z.imag)
+got = np.array(m.fm_demod([int(v) for v in i], [int(v) for v in q])) / 65536 * fout
+z = i + 1j * q
+want = np.angle(z * np.conj(np.concatenate([[1], z[:-1]]))) / (2 * np.pi) * fout
+want = want.reshape(-1, 4).mean(axis=1)
+err = abs(got - want).max()
+good = err < 2
+ok = ok and good
+print(f"{'PASS' if good else 'FAIL'} fm receiver: within {err:.2f} Hz of the float version, "
+      f"message is +-2500 Hz")
+
 sys.exit(0 if ok else 1)

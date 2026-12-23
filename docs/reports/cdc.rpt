@@ -1,7 +1,7 @@
 Copyright 1986-2019 Xilinx, Inc. All Rights Reserved.
 -------------------------------------------------------------------------------------------------------------------------------
 | Tool Version : Vivado v.2019.2 (win64) Build 2708876 Wed Nov  6 21:40:23 MST 2019
-| Date         : Wed Dec 23 13:43:23 2026
+| Date         : Wed Dec 23 13:54:58 2026
 | Command      : report_cdc -details -file post_route_cdc.rpt
 | Design       : ddc_uart_top
 | Device       : 7a35t-cpg236
@@ -14,7 +14,7 @@ ID      Severity  Count  Description
 ------  --------  -----  ----------------------------------------------
 CDC-3   Info          3  1-bit synchronized with ASYNC_REG property
 CDC-6   Warning       2  Multi-bit synchronized with ASYNC_REG property
-CDC-15  Warning     102  Clock enable controlled CDC structure detected
+CDC-15  Warning     103  Clock enable controlled CDC structure detected
 
 Source Clock: input port clock
 Destination Clock: ctrl_clk
@@ -141,6 +141,7 @@ Row  ID      Severity  Description                                     Depth  Ex
 100  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/log2r_reg[2]/C       u_cfg/cfg_out_reg[98]/D
 101  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/src_en_reg/C         u_cfg/cfg_out_reg[99]/D
 102  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/src_adc_reg/C        u_cfg/cfg_out_reg[100]/D
-103  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/clear_reg/C          u_cfg/clear_d_reg/D
-104  CDC-3   Info      1-bit synchronized with ASYNC_REG property          2  Max Delay Datapath Only  u_cfg/req_reg/C             u_cfg/req_sync_reg[0]/D
+103  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/fm_reg/C             u_cfg/cfg_out_reg[101]/D
+104  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/clear_reg/C          u_cfg/clear_d_reg/D
+105  CDC-3   Info      1-bit synchronized with ASYNC_REG property          2  Max Delay Datapath Only  u_cfg/req_reg/C             u_cfg/req_sync_reg[0]/D
 
