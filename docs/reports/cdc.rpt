@@ -1,0 +1,146 @@
+Copyright 1986-2019 Xilinx, Inc. All Rights Reserved.
+-------------------------------------------------------------------------------------------------------------------------------
+| Tool Version : Vivado v.2019.2 (win64) Build 2708876 Wed Nov  6 21:40:23 MST 2019
+| Date         : Wed Dec 23 09:30:54 2026
+| Command      : report_cdc -details -file post_route_cdc.rpt
+| Design       : ddc_uart_top
+| Device       : 7a35t-cpg236
+| Speed File   : -1  PRODUCTION 1.23 2018-06-13
+-------------------------------------------------------------------------------------------------------------------------------
+
+CDC Report
+
+ID      Severity  Count  Description
+------  --------  -----  ----------------------------------------------
+CDC-3   Info          3  1-bit synchronized with ASYNC_REG property
+CDC-6   Warning       2  Multi-bit synchronized with ASYNC_REG property
+CDC-15  Warning     102  Clock enable controlled CDC structure detected
+
+Source Clock: input port clock
+Destination Clock: ctrl_clk
+CDC Type: No Common Primary Clock
+
+Row  ID     Severity  Description                                 Depth  Exception   Source (From)  Destination (To)
+---  -----  --------  ------------------------------------------  -----  ----------  -------------  ---------------------
+  1  CDC-3  Info      1-bit synchronized with ASYNC_REG property      2  False Path  RsRx           u_rx/rx_sync_reg[0]/D
+
+Source Clock: sys_clk
+Destination Clock: ctrl_clk
+CDC Type: Safely Timed
+
+Row  ID     Severity  Description                                     Depth  Exception                Source (From)            Destination (To)
+---  -----  --------  ----------------------------------------------  -----  -----------------------  -----------------------  --------------------------
+  1  CDC-6  Warning   Multi-bit synchronized with ASYNC_REG property      2  Max Delay Datapath Only  u_cap/wgray_reg[12:0]/C  u_cap/wgray_r1_reg[12:0]/D
+  2  CDC-3  Info      1-bit synchronized with ASYNC_REG property          2  Max Delay Datapath Only  u_cfg/ack_reg/C          u_cfg/ack_sync_reg[0]/D
+
+Source Clock: ctrl_clk
+Destination Clock: sys_clk
+CDC Type: Safely Timed
+
+Row  ID      Severity  Description                                     Depth  Exception                Source (From)               Destination (To)
+---  ------  --------  ----------------------------------------------  -----  -----------------------  --------------------------  --------------------------
+  1  CDC-6   Warning   Multi-bit synchronized with ASYNC_REG property      2  Max Delay Datapath Only  u_cap/rgray_reg[12:0]/C     u_cap/rgray_w1_reg[12:0]/D
+  2  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/src_inc_b_reg[0]/C   u_cfg/cfg_out_reg[0]/D
+  3  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/src_inc_b_reg[1]/C   u_cfg/cfg_out_reg[1]/D
+  4  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/src_inc_b_reg[2]/C   u_cfg/cfg_out_reg[2]/D
+  5  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/src_inc_b_reg[3]/C   u_cfg/cfg_out_reg[3]/D
+  6  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/src_inc_b_reg[4]/C   u_cfg/cfg_out_reg[4]/D
+  7  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/src_inc_b_reg[5]/C   u_cfg/cfg_out_reg[5]/D
+  8  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/src_inc_b_reg[6]/C   u_cfg/cfg_out_reg[6]/D
+  9  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/src_inc_b_reg[7]/C   u_cfg/cfg_out_reg[7]/D
+ 10  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/src_inc_b_reg[8]/C   u_cfg/cfg_out_reg[8]/D
+ 11  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/src_inc_b_reg[9]/C   u_cfg/cfg_out_reg[9]/D
+ 12  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/src_inc_b_reg[10]/C  u_cfg/cfg_out_reg[10]/D
+ 13  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/src_inc_b_reg[11]/C  u_cfg/cfg_out_reg[11]/D
+ 14  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/src_inc_b_reg[12]/C  u_cfg/cfg_out_reg[12]/D
+ 15  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/src_inc_b_reg[13]/C  u_cfg/cfg_out_reg[13]/D
+ 16  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/src_inc_b_reg[14]/C  u_cfg/cfg_out_reg[14]/D
+ 17  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/src_inc_b_reg[15]/C  u_cfg/cfg_out_reg[15]/D
+ 18  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/src_inc_b_reg[16]/C  u_cfg/cfg_out_reg[16]/D
+ 19  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/src_inc_b_reg[17]/C  u_cfg/cfg_out_reg[17]/D
+ 20  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/src_inc_b_reg[18]/C  u_cfg/cfg_out_reg[18]/D
+ 21  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/src_inc_b_reg[19]/C  u_cfg/cfg_out_reg[19]/D
+ 22  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/src_inc_b_reg[20]/C  u_cfg/cfg_out_reg[20]/D
+ 23  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/src_inc_b_reg[21]/C  u_cfg/cfg_out_reg[21]/D
+ 24  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/src_inc_b_reg[22]/C  u_cfg/cfg_out_reg[22]/D
+ 25  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/src_inc_b_reg[23]/C  u_cfg/cfg_out_reg[23]/D
+ 26  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/src_inc_b_reg[24]/C  u_cfg/cfg_out_reg[24]/D
+ 27  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/src_inc_b_reg[25]/C  u_cfg/cfg_out_reg[25]/D
+ 28  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/src_inc_b_reg[26]/C  u_cfg/cfg_out_reg[26]/D
+ 29  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/src_inc_b_reg[27]/C  u_cfg/cfg_out_reg[27]/D
+ 30  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/src_inc_b_reg[28]/C  u_cfg/cfg_out_reg[28]/D
+ 31  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/src_inc_b_reg[29]/C  u_cfg/cfg_out_reg[29]/D
+ 32  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/src_inc_b_reg[30]/C  u_cfg/cfg_out_reg[30]/D
+ 33  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/src_inc_b_reg[31]/C  u_cfg/cfg_out_reg[31]/D
+ 34  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/src_inc_a_reg[0]/C   u_cfg/cfg_out_reg[32]/D
+ 35  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/src_inc_a_reg[1]/C   u_cfg/cfg_out_reg[33]/D
+ 36  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/src_inc_a_reg[2]/C   u_cfg/cfg_out_reg[34]/D
+ 37  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/src_inc_a_reg[3]/C   u_cfg/cfg_out_reg[35]/D
+ 38  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/src_inc_a_reg[4]/C   u_cfg/cfg_out_reg[36]/D
+ 39  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/src_inc_a_reg[5]/C   u_cfg/cfg_out_reg[37]/D
+ 40  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/src_inc_a_reg[6]/C   u_cfg/cfg_out_reg[38]/D
+ 41  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/src_inc_a_reg[7]/C   u_cfg/cfg_out_reg[39]/D
+ 42  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/src_inc_a_reg[8]/C   u_cfg/cfg_out_reg[40]/D
+ 43  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/src_inc_a_reg[9]/C   u_cfg/cfg_out_reg[41]/D
+ 44  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/src_inc_a_reg[10]/C  u_cfg/cfg_out_reg[42]/D
+ 45  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/src_inc_a_reg[11]/C  u_cfg/cfg_out_reg[43]/D
+ 46  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/src_inc_a_reg[12]/C  u_cfg/cfg_out_reg[44]/D
+ 47  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/src_inc_a_reg[13]/C  u_cfg/cfg_out_reg[45]/D
+ 48  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/src_inc_a_reg[14]/C  u_cfg/cfg_out_reg[46]/D
+ 49  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/src_inc_a_reg[15]/C  u_cfg/cfg_out_reg[47]/D
+ 50  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/src_inc_a_reg[16]/C  u_cfg/cfg_out_reg[48]/D
+ 51  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/src_inc_a_reg[17]/C  u_cfg/cfg_out_reg[49]/D
+ 52  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/src_inc_a_reg[18]/C  u_cfg/cfg_out_reg[50]/D
+ 53  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/src_inc_a_reg[19]/C  u_cfg/cfg_out_reg[51]/D
+ 54  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/src_inc_a_reg[20]/C  u_cfg/cfg_out_reg[52]/D
+ 55  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/src_inc_a_reg[21]/C  u_cfg/cfg_out_reg[53]/D
+ 56  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/src_inc_a_reg[22]/C  u_cfg/cfg_out_reg[54]/D
+ 57  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/src_inc_a_reg[23]/C  u_cfg/cfg_out_reg[55]/D
+ 58  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/src_inc_a_reg[24]/C  u_cfg/cfg_out_reg[56]/D
+ 59  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/src_inc_a_reg[25]/C  u_cfg/cfg_out_reg[57]/D
+ 60  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/src_inc_a_reg[26]/C  u_cfg/cfg_out_reg[58]/D
+ 61  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/src_inc_a_reg[27]/C  u_cfg/cfg_out_reg[59]/D
+ 62  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/src_inc_a_reg[28]/C  u_cfg/cfg_out_reg[60]/D
+ 63  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/src_inc_a_reg[29]/C  u_cfg/cfg_out_reg[61]/D
+ 64  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/src_inc_a_reg[30]/C  u_cfg/cfg_out_reg[62]/D
+ 65  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/src_inc_a_reg[31]/C  u_cfg/cfg_out_reg[63]/D
+ 66  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/nco_inc_reg[0]/C     u_cfg/cfg_out_reg[64]/D
+ 67  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/nco_inc_reg[1]/C     u_cfg/cfg_out_reg[65]/D
+ 68  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/nco_inc_reg[2]/C     u_cfg/cfg_out_reg[66]/D
+ 69  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/nco_inc_reg[3]/C     u_cfg/cfg_out_reg[67]/D
+ 70  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/nco_inc_reg[4]/C     u_cfg/cfg_out_reg[68]/D
+ 71  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/nco_inc_reg[5]/C     u_cfg/cfg_out_reg[69]/D
+ 72  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/nco_inc_reg[6]/C     u_cfg/cfg_out_reg[70]/D
+ 73  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/nco_inc_reg[7]/C     u_cfg/cfg_out_reg[71]/D
+ 74  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/nco_inc_reg[8]/C     u_cfg/cfg_out_reg[72]/D
+ 75  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/nco_inc_reg[9]/C     u_cfg/cfg_out_reg[73]/D
+ 76  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/nco_inc_reg[10]/C    u_cfg/cfg_out_reg[74]/D
+ 77  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/nco_inc_reg[11]/C    u_cfg/cfg_out_reg[75]/D
+ 78  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/nco_inc_reg[12]/C    u_cfg/cfg_out_reg[76]/D
+ 79  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/nco_inc_reg[13]/C    u_cfg/cfg_out_reg[77]/D
+ 80  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/nco_inc_reg[14]/C    u_cfg/cfg_out_reg[78]/D
+ 81  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/nco_inc_reg[15]/C    u_cfg/cfg_out_reg[79]/D
+ 82  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/nco_inc_reg[16]/C    u_cfg/cfg_out_reg[80]/D
+ 83  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/nco_inc_reg[17]/C    u_cfg/cfg_out_reg[81]/D
+ 84  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/nco_inc_reg[18]/C    u_cfg/cfg_out_reg[82]/D
+ 85  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/nco_inc_reg[19]/C    u_cfg/cfg_out_reg[83]/D
+ 86  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/nco_inc_reg[20]/C    u_cfg/cfg_out_reg[84]/D
+ 87  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/nco_inc_reg[21]/C    u_cfg/cfg_out_reg[85]/D
+ 88  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/nco_inc_reg[22]/C    u_cfg/cfg_out_reg[86]/D
+ 89  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/nco_inc_reg[23]/C    u_cfg/cfg_out_reg[87]/D
+ 90  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/nco_inc_reg[24]/C    u_cfg/cfg_out_reg[88]/D
+ 91  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/nco_inc_reg[25]/C    u_cfg/cfg_out_reg[89]/D
+ 92  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/nco_inc_reg[26]/C    u_cfg/cfg_out_reg[90]/D
+ 93  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/nco_inc_reg[27]/C    u_cfg/cfg_out_reg[91]/D
+ 94  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/nco_inc_reg[28]/C    u_cfg/cfg_out_reg[92]/D
+ 95  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/nco_inc_reg[29]/C    u_cfg/cfg_out_reg[93]/D
+ 96  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/nco_inc_reg[30]/C    u_cfg/cfg_out_reg[94]/D
+ 97  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/nco_inc_reg[31]/C    u_cfg/cfg_out_reg[95]/D
+ 98  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/log2r_reg[0]/C       u_cfg/cfg_out_reg[96]/D
+ 99  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/log2r_reg[1]/C       u_cfg/cfg_out_reg[97]/D
+100  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/log2r_reg[2]/C       u_cfg/cfg_out_reg[98]/D
+101  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/src_en_reg/C         u_cfg/cfg_out_reg[99]/D
+102  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/src_adc_reg/C        u_cfg/cfg_out_reg[100]/D
+103  CDC-15  Warning   Clock enable controlled CDC structure detected      0  Max Delay Datapath Only  u_regs/clear_reg/C          u_cfg/clear_d_reg/D
+104  CDC-3   Info      1-bit synchronized with ASYNC_REG property          2  Max Delay Datapath Only  u_cfg/req_reg/C             u_cfg/req_sync_reg[0]/D
+
