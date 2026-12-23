@@ -97,8 +97,8 @@ module comp_fir (
         prod_i <= pre_i * c1;
         prod_q <= pre_q * c1;
         if (v2) begin
-            acc_i <= first2 ? 40'(prod_i) : acc_i + prod_i;
-            acc_q <= first2 ? 40'(prod_q) : acc_q + prod_q;
+            acc_i <= first2 ? 40'(prod_i) : acc_i + 40'(prod_i);
+            acc_q <= first2 ? 40'(prod_q) : acc_q + 40'(prod_q);
         end
     end
 

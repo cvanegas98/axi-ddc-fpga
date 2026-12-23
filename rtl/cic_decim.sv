@@ -91,7 +91,7 @@ module cic_decim (
             for (int c = 0; c < 2; c++) begin
                 // integrators, each adds the stage before it's OLD value
                 if (take) begin
-                    integ[c][0] <= integ[c][0] + din[c];
+                    integ[c][0] <= integ[c][0] + 40'(din[c]);
                     for (int k = 1; k < 4; k++)
                         integ[c][k] <= integ[c][k] + integ[c][k-1];
                 end
