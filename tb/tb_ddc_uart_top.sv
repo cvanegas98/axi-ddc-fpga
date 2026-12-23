@@ -18,7 +18,7 @@
 //      out as +half and -half scale, then back to the tone, still bit exact
 //
 // xsim (from the repo root, vector + .mem files must be in the run dir):
-//   xvlog -sv rtl/*.sv rtl/uart/*.sv tb/fake_xadc.sv tb/tb_ddc_uart_top.sv
+//   xvlog -sv rtl/*.sv rtl/uart/*.sv tb/axis_check.sv tb/fake_xadc.sv tb/tb_ddc_uart_top.sv
 //   xelab tb_ddc_uart_top -s top_sim
 //   xsim top_sim -R
 
@@ -39,6 +39,12 @@ module tb_ddc_uart_top;
     ddc_uart_top #(.CLKS_PER_BIT(CPB), .CAP_DEPTH(CAP)) dut (.*);
 
     int errors = 0;
+
+    // handshake rules on the streams around the ddc, CLEARs included
+    axis_check #(.NAME("tone source to ddc"), .W(16)) chk_src (.clk, .rst(dut.dp_rst),
+        .valid(dut.src_valid), .ready(dut.src_ready), .data(dut.src_data));
+    axis_check #(.NAME("ddc to fifo"), .W(32)) chk_out (.clk, .rst(dut.dp_rst),
+        .valid(dut.ddc_valid), .ready(!dut.cap_full), .data(dut.ddc_data));
 
     // ---- 8N1 bit banging ----
     task automatic send_byte(input logic [7:0] b);
@@ -213,6 +219,7 @@ module tb_ddc_uart_top;
             check($sformatf("back on the tone, sample %0d", k), d, want[k]);
         end
 
+        errors += chk_src.errors + chk_out.errors;
         if (errors == 0) $display("PASS tb_ddc_uart_top");
         else             $display("FAIL tb_ddc_uart_top: %0d errors", errors);
         $finish;

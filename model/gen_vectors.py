@@ -57,6 +57,7 @@ def mixer_cases():
         (1 << 20, [-32768] * 4096),                   # same at the negative corner
         (0, rnd(200)),                                # dc lo
         (m.freq_to_inc(-12.5e6), rnd(1000)),          # negative frequency
+        (1 << 20, [16384] * 4096),                    # every entry, lands exactly on .5
     ]:
         i, q = m.nco_mix(x, inc)
         cases.append((inc, x, [0] * len(x), i, q))

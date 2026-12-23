@@ -5,14 +5,14 @@
 //
 // wiring, with everything unplugged:
 //
-//   ESP32 GPIO25 --- 3.3k ---+--- JXADC pin 1 (basys 3)
+//   ESP32 GPIO25 --- 4.7k ---+--- JXADC pin 1 (basys 3)
 //                            |
 //                           1k
 //                            |
 //   ESP32 GND ---------------+--- JXADC pin 7  and  JXADC pin 5 (GND)
 //
 // the DAC can go up to 3.3 V and the basys input has to stay under 1 V. the
-// two resistors divide it by 4.3, so even the worst case is 0.77 V. don't
+// two resistors divide it by 5.7, so even the worst case is 0.58 V. don't
 // connect GPIO25 to the basys without them.
 //
 // the frequency comes off the ESP32's cheap internal oscillator, so 20 kHz can

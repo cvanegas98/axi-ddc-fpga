@@ -164,10 +164,10 @@ model/check_float.py checks it against a separate float version of the ddc.
 
 | tb               | what                                                    |
 |------------------|---------------------------------------------------------|
-| tb_nco_mixer     | 11392 samples: random, every table entry at +max and -max, dc lo, negative freq |
+| tb_nco_mixer     | 15488 samples: random, every table entry at +max, -max and one that rounds from exactly .5, dc lo, negative freq |
 | tb_cic_decim     | 549 outputs: random, worst case growth both signs, step, at R = 16/32/64 |
 | tb_comp_fir      | 1696 outputs: random, impulses (output = the coefs), saturation both ways, dc |
-| tb_ddc_core      | 460 outputs: two tone + noise at all 3 R incl. negative nco, random |
+| tb_ddc_core      | 460 outputs: two tone + noise at all 3 R incl. negative nco, random. handshake checker on every link, coverage has to be 100%, resets on a full chain |
 | tb_tone_source   | 5000 samples, SRC_EN toggling, ready drops |
 | tb_async_fifo    | 8 deep, 5 clock ratios, random traffic vs a queue, writes while full, reads while empty, pointers move one bit at a time |
 | tb_cfg_cdc       | 400 random settings at 4 clock ratios, whole and not too early, CLEAR resets both fifo sides |
@@ -184,8 +184,43 @@ unaccepted samples, and both blocks' output-full backpressure removed all
 make the tbs fail. (the backpressure mutants only died after the long
 stalls were added.)
 
-All 11 pass in Verilator 5.020. The 10 from before the analog input also pass
+All 11 pass in Verilator 5.054. The 10 from before the analog input also pass
 in Vivado 2019.2 xsim.
+
+## fmax
+
+vivado/fmax_sweep.tcl builds ddc_core by itself at a tighter and tighter clock.
+WNS in ns, before and after fixing the slowest path:
+
+| period | clock     | before | after  |
+|-------:|----------:|-------:|-------:|
+| 8.0 ns | 125.0 MHz | -0.233 |        |
+| 7.0 ns | 142.9 MHz | -1.395 | +0.633 |
+| 6.0 ns | 166.7 MHz | -2.394 | +0.063 |
+| 5.0 ns | 200.0 MHz |        | -0.824 |
+
+**Before**, every run failed. period - WNS is how long the slowest path really
+takes, and all three say 8.2 to 8.4 ns, so about 120 MHz. It was the same path
+every time: `x1 * -sin1` in nco_mixer. Negating sin1 is a carry chain, the
+result doesn't fit one DSP so the multiply took two, and all of that was in one
+clock. 85% of the delay was logic, so better placement wouldn't have helped.
+
+**The fix** is to not negate at all before the multiply. q = round(-x sin) is
+(16384 - x sin) >> 15, so stage 2 does x * sin in one DSP and stage 3 already
+had an adder for the rounding, it just subtracts now. Exactly the same bits
+out, no extra clocks, one less DSP (5 -> 4).
+
+**After**, it meets 166.7 MHz and fails at 200, where the path needs 5.8 ns. So
+the limit is around 170 MHz. The slowest path moved to the fir, and there are
+two of them about as slow as each other: reading the sample buffer into the
+DSP, and the round + saturate at the end. Both could take another register,
+the fir has clocks to spare (it needs ~19 of its 32), but there's no reason to
+at 100 MHz.
+
+On the board build (100 MHz) the slack went from +0.838 to +1.906 ns. The
+slowest path there isn't math anymore, it's the capture fifo's full flag. ready
+goes from there back through the fir, cic and mixer with no register on the
+way. A skid buffer would cut that if it ever mattered.
 
 ## board plan (no extra hardware)
 
@@ -207,7 +242,7 @@ in Vivado 2019.2 xsim.
      right amount when the nco moves, and it's gone when tuned away.
    - an adc can't wait, so once the capture fifo is full new samples are lost.
      one capture is 4096 samples (0.14 s) and then a new CLEAR.
-   - offset between the DAC's middle (about 0.38 V) and the adc's (0.5 V) is a
+   - offset between the DAC's middle (about 0.29 V) and the adc's (0.5 V) is a
      tone at 0 Hz, which the ddc filters out like any other.
 3. optional upgrade: Pmod AD1 / I2S2 for a faster or audio band adc. not
    needed for anything above.
@@ -219,9 +254,11 @@ in Vivado 2019.2 xsim.
 - ~~board run of host/board_test.py --all~~ done Dec 21: bit exact at all 3 R.
 - ~~xsim, timing, report_cdc and a board run for the two clock version~~ done
   Dec 21: 10/10, WNS +0.231 ns, bit exact on the board.
-- report_cdc on that build flagged 2 things, both fixed since: ASYNC_REG was
-  missing on the uart rx synchronizer, and CLEAR crossed through an AND gate
-  that it didn't recognize. CLEAR is now grabbed on one clock with the settings.
-- SVA protocol assertions between the ddc stages and covergroups, like the
-  aes repo has.
+- ~~the 2 things report_cdc flagged~~ fixed, and gone from the report on the next
+  build. ASYNC_REG was missing on the uart rx synchronizer, and CLEAR crossed
+  through an AND gate that it didn't recognize, now it's grabbed on one clock
+  with the settings. what's left is warnings on the gray pointers and the
+  settings, which are the two patterns explained up in "the two clocks".
+- ~~SVA protocol assertions between the ddc stages and covergroups, like the
+  aes repo has~~ done, tb/axis_check.sv and tb_ddc_core.
 - xsim, vivado and board run with the analog input.

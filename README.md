@@ -24,8 +24,8 @@ itself the same way over serial with an on chip test signal.
 | verified against | a bit exact python model (ints only), per block vectors + whole chain + board level |
 | verification | self checking tb for every block in this repo (the uart rx/tx tbs are in the [aes repo](https://github.com/cvanegas98/aes128-axi-fpga)), randomized valid/ready stalls incl. long holds, spot mutation tested |
 | on hardware | two tone on chip source -> ddc -> 4096 sample capture fifo -> serial: 5000 samples at each of R = 16/32/64 bit exact vs the model, 0 mismatches, including the ones made after the full fifo stalled the ddc |
-| area | whole board design post route: 1443 LUT (6.9%), 48 LUTRAM, 1761 FF (4.2%), 10 BRAM (20%), 5 DSP (5.6%), 1 MMCM |
-| timing | closes at 100 MHz: WNS +0.231 ns, WHS +0.038 ns, 0 failing endpoints. the 60 MHz side has 8.9 ns to spare |
+| area | whole board design post route: 1430 LUT (6.9%), 48 LUTRAM, 1742 FF (4.2%), 10 BRAM (20%), 4 DSP (4.4%), 1 MMCM |
+| timing | closes at 100 MHz: WNS +1.906 ns, WHS +0.035 ns, 0 failing endpoints. ddc_core by itself meets 166.7 MHz, up from about 120 after fixing the slowest path |
 
 Vivado 2019.2, part xc7a35tcpg236-1. No IP cores, the whole design is the
 .sv files and two .mem files in this repo.
@@ -80,12 +80,18 @@ in plain floats (exact cos/sin, moving averages, np.convolve). they match to
 it on every push.
 
 - **tb_nco_mixer**: random input and phase, a phase step that walks every
-  table entry at +max and -max input, dc, a negative frequency.
+  table entry at +max and -max input and at one that has to round from exactly
+  .5, dc, a negative frequency.
 - **tb_cic_decim**: random, worst case bit growth at +max and -max, a step,
   at all three R.
 - **tb_comp_fir**: random, impulses (the output is the coefficients), an
   input built from the coefficient signs that saturates both directions, dc.
 - **tb_ddc_core**: the whole chain with two tones + noise at all three R.
+  tb/axis_check.sv sits on every link between the blocks and checks the
+  valid/ready rules on every clock (valid stays up and data holds still until
+  it's taken, valid is low in reset). a covergroup makes sure the run got into
+  the hard cases, like a stall that backs up through all three blocks to the
+  input, and the tb fails under 100%. every reset hits a chain that's full.
 - **tb_tone_source**: 5000 samples vs the model with SRC_EN switching off
   and on in the middle.
 - **tb_async_fifo**: random reads and writes vs a queue at 5 clock ratios,
@@ -111,7 +117,8 @@ The datapath tbs randomly drop valid and ready, and sometimes hold ready low for
 the long holds, deleting the output-full backpressure in the cic or fir
 still passed - with them, it fails. Rounding, saturation and handshake
 mutants were all checked to fail the tbs, and so were 39 more in the
-clock crossings, registers, both sources, bridge and the fifo's backpressure.
+stream handshakes, clock crossings, registers, both sources, bridge and the fifo's
+backpressure.
 Two of those (settings grabbed too early) got past tb_cfg_cdc at first, so it
 has a check for that now. A sim can't show real metastability, that part is
 on the two flop synchronizers, the timing constraints and vivado's
@@ -143,9 +150,10 @@ the same test in the python model:
   75 dB down.
 
 post route on the xc7a35t-1, whole board design (ddc + tone source +
-capture fifo + uart): 1443 LUT, 48 LUTRAM, 1761 FF, 10 BRAM, 5 DSP, 1 MMCM. timing
-closes at 100 MHz with +0.231 ns setup slack and +0.038 ns hold slack. the
-worst path is the datapath reset fanning out to the mixer. most
+capture fifo + uart): 1430 LUT, 48 LUTRAM, 1742 FF, 10 BRAM, 4 DSP, 1 MMCM. timing
+closes at 100 MHz with +1.906 ns setup slack and +0.035 ns hold slack.
+ddc_core by itself went from about 120 MHz to 166.7 by negating after the
+mixer's q multiply instead of before (docs/design.md has the sweep). most
 of the BRAM is the test harness: the 4096 x 32 capture fifo and the tone
 source's sine table.
 
@@ -162,7 +170,7 @@ sims, gui: Tools > Run Tcl Script on vivado/create_project.tcl, then Run
 Simulation (default top is tb_ddc_core, every tb is in sim_1 and self
 checking). terminal: `vivado -mode batch -source vivado/run_all_tbs.tcl`
 runs all eleven and prints PASS/FAIL for each. `bash scripts/run_verilator.sh`
-does the same in verilator 5, and github actions runs it on every push.
+does the same in verilator (5.054 or newer), and github actions runs it on every push.
 
 board:
 
@@ -171,7 +179,7 @@ board:
     pip install pyserial numpy
     python host/board_test.py COM5 --all --plot
 
-real signal (needs an ESP32, a 3.3k and a 1k resistor, the wiring is at the
+real signal (needs an ESP32, a 4.7k and a 1k resistor, the wiring is at the
 top of host/esp32_tone/esp32_tone.ino):
 
     python host/adc_test.py COM5 --plot
