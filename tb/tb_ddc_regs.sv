@@ -26,7 +26,7 @@ module tb_ddc_regs;
     logic        s_axi_arvalid = 0, s_axi_arready;
     logic        s_axi_rvalid, s_axi_rready = 0;
 
-    logic        cfg_send, cfg_busy, clear, src_en, cap_empty, cap_rd;
+    logic        cfg_send, cfg_busy, clear, src_en, src_adc, cap_empty, cap_rd;
     logic [31:0] nco_inc, src_inc_a, src_inc_b, cap_dout;
     logic [2:0]  log2r;
     logic [12:0] cap_count;
@@ -59,7 +59,7 @@ module tb_ddc_regs;
     end
 
     a_cfg_still: assert property (@(posedge clk) disable iff (rst)
-        cfg_busy |=> $stable({clear, src_en, log2r, nco_inc, src_inc_a, src_inc_b}))
+        cfg_busy |=> $stable({clear, src_en, src_adc, log2r, nco_inc, src_inc_a, src_inc_b}))
         else begin $display("FAIL settings moved while they were crossing"); errors++; end
 
     // ---- axi rules: a response waits, unchanged, until it's taken ----
@@ -165,7 +165,7 @@ module tb_ddc_regs;
         #1 rst = 0;
 
         // reset values
-        check_reg("ID",             5'h00, 32'hDDC0_0200);
+        check_reg("ID",             5'h00, 32'hDDC0_0300);
         check_reg("CTRL reset",     5'h04, 0);
         check_reg("NCO_INC reset",  5'h08, 0);
         check_reg("LOG2R reset",    5'h0C, 5);
@@ -202,14 +202,18 @@ module tb_ddc_regs;
         check("one send", n_send, 1);
         check("clear wire", 32'(clear), 1);
         check("src_en wire", 32'(src_en), 1);
+        check("src_adc wire", 32'(src_adc), 0);
+        axi_write(5'h04, 32'h4);
+        check_reg("CTRL, adc", 5'h04, 32'h4);
+        check("src_adc wire on", 32'(src_adc), 1);
         axi_write(5'h04, 32'h0);
         repeat (3) @(posedge clk);
         check("clear off", 32'(clear), 0);
         check("src_en off", 32'(src_en), 0);
-        check("two sends", n_send, 2);
+        check("three sends", n_send, 3);
 
         // writes to read only registers go nowhere
-        axi_write(5'h00, 32'hffff_ffff); check_reg("ID after write", 5'h00, 32'hDDC0_0200);
+        axi_write(5'h00, 32'hffff_ffff); check_reg("ID after write", 5'h00, 32'hDDC0_0300);
         axi_write(5'h18, 32'hffff_ffff); check_reg("CAP_COUNT after write", 5'h18, 0);
 
         // CAP_DATA pops exactly one per read, and reads 0 once it's empty

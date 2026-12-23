@@ -114,7 +114,7 @@ its own. Nothing in the uart or registers needs 100 MHz.
 
 Two things cross:
 
-- **settings, 60 -> 100 (rtl/cfg_cdc.sv).** 100 bits can't go through
+- **settings, 60 -> 100 (rtl/cfg_cdc.sv).** 101 bits can't go through
   synchronizers, each bit could land on a different clock. So one wire
   crosses (req, two flops), and the settings hold still behind it. The ddc
   side copies them all on one clock and answers with ack. The registers
@@ -143,8 +143,8 @@ vivado/build_bitstream.tcl writes report_cdc to post_route_cdc.rpt.
 
 | offset | name      | access | what                                           |
 |--------|-----------|--------|------------------------------------------------|
-| 0x00   | ID        | ro     | 0xDDC00200                                     |
-| 0x04   | CTRL      | rw     | bit0 CLEAR (reads 0), bit1 SRC_EN, sends all   |
+| 0x00   | ID        | ro     | 0xDDC00300                                     |
+| 0x04   | CTRL      | rw     | bit0 CLEAR (reads 0), SRC_EN, bit2 SRC_ADC    |
 | 0x08   | NCO_INC   | rw     | f_nco = NCO_INC * 100 MHz / 2^32               |
 | 0x0C   | LOG2R     | rw     | 4/5/6, other values ignored. reset 5           |
 | 0x10   | SRC_INC_A | rw     | test tone A step                               |
@@ -172,8 +172,9 @@ model/check_float.py checks it against a separate float version of the ddc.
 | tb_async_fifo    | 8 deep, 5 clock ratios, random traffic vs a queue, writes while full, reads while empty, pointers move one bit at a time |
 | tb_cfg_cdc       | 400 random settings at 4 clock ratios, whole and not too early, CLEAR resets both fifo sides |
 | tb_ddc_regs      | every register, slow axi master, AW/W in any order, settings hold still while crossing, CAP_DATA pops |
+| tb_xadc_source   | 500 random voltages through tb/fake_xadc.sv, 104 clocks apart, stalls drop new samples and keep the old one |
 | tb_uart_axil_bridge | 300 random commands against a slow axi slave, junk between commands |
-| tb_ddc_uart_top  | pin to pin over a bit banged uart: ID, register readback, illegal LOG2R, 64 captured samples through a 16 deep fifo (so most come after a stall), 41 more runs after CLEAR, source off |
+| tb_ddc_uart_top  | pin to pin over a bit banged uart: ID, register readback, illegal LOG2R, 64 captured samples through a 16 deep fifo (so most come after a stall), 41 more runs after CLEAR, source off, two voltages on the analog input |
 
 The datapath tbs randomly drop input valid and output ready (25%), and now and
 then hold ready low for 50-200 clocks so an output has to sit and wait
@@ -183,7 +184,7 @@ unaccepted samples, and both blocks' output-full backpressure removed all
 make the tbs fail. (the backpressure mutants only died after the long
 stalls were added.)
 
-All 10 pass in Vivado 2019.2 xsim and in Verilator 5.054.
+All 11 pass in Vivado 2019.2 xsim and in Verilator 5.054.
 
 ## fmax
 
@@ -218,9 +219,10 @@ at 100 MHz.
 On the board build (100 MHz) the slack went from +0.838 to +1.906 ns. The
 slowest path there isn't math anymore, it's the capture fifo's full flag. ready
 goes from there back through the fir, cic and mixer with no register on the
-way. A skid buffer would cut that if it ever mattered.
+way. A skid buffer would cut that if it ever mattered. (With the
+analog input added it's +1.222 ns, and the slowest path is still that one.)
 
-## board plan (no extra hardware)
+## board plan
 
 1. **synthetic source** (built): rtl/tone_source.sv makes two tones from a
    second sine table, x = sinA/2 + sinB/4. tone A sits in the passband, tone
@@ -228,12 +230,27 @@ way. A skid buffer would cut that if it ever mattered.
    host/board_test.py configures it over serial, reads the capture fifo and
    compares every sample to the model. bring-up order: ID, register
    readback, fifo filling, bit exact samples.
-2. **xadc live path** (january): the basys 3 JXADC header takes an analog
-   input into the XADC (12 bit, ~1 Msps, unipolar 0-1V). a function
-   generator (or the board's own pwm through an rc filter, if no generator)
-   gives a real tone. that can't be bit exact against a model, so the check
-   is the spectrum: tone lands where the nco math says, and the snr is
-   sane for 12 bits.
+2. **xadc live path** (built, works on the board): rtl/xadc_source.sv,
+   0-1 V on JXADC pins 1 and 7, 12 bits at 961.5 ksps. An ESP32's DAC makes a
+   20 kHz tone and two resistors bring it under 1 V.
+   - the ddc runs on the adc's sample rate here, so f_nco = NCO_INC * 961.5
+     kHz / 2^32 and R = 16 gives 30 ksps out, flat to +-6 kHz. Nothing in the
+     datapath changed, a sample just shows up every 104 clocks instead of
+     every clock.
+   - can't be bit exact, nobody knows the exact voltage. host/adc_test.py
+     checks the spectrum: the tone is there, it moves the right way by the
+     right amount when the nco moves, and it's gone when tuned away.
+   - an adc can't wait, so once the capture fifo is full new samples are lost.
+     one capture is 4096 samples (0.14 s) and then a new CLEAR.
+   - offset between the DAC's middle (about 0.29 V) and the adc's (0.5 V) is a
+     tone at 0 Hz, which the ddc filters out like any other.
+   - Dec 23 on the board: a multimeter reads 1.625 V dc at GPIO25 and 288 mV
+     after the resistors, a ratio of 5.64 (5.7 on paper). the tone came out at
+     19948 Hz and -18.0 dBFS. on paper it's -17: the DAC at half swing is
+     0.825 V peak, / 5.7 = 0.145 V, that's 10.8 dB under the adc's 0.5 V, and
+     the mixer splits a real tone in two halves, another 6 dB.
+   - moving the nco 2 kHz moved it 1997 Hz, and an fft bin is 7 Hz, so that's
+     as close as this can see. tuned 100 kHz away what's left is 69 dB lower.
 3. optional upgrade: Pmod AD1 / I2S2 for a faster or audio band adc. not
    needed for anything above.
 
@@ -251,4 +268,5 @@ way. A skid buffer would cut that if it ever mattered.
   settings, which are the two patterns explained up in "the two clocks".
 - ~~SVA protocol assertions between the ddc stages and covergroups, like the
   aes repo has~~ done, tb/axis_check.sv and tb_ddc_core.
-- xadc path.
+- ~~xsim, vivado and board run with the analog input~~ done Dec 23: 11/11, WNS
+  +1.222 ns, still bit exact on the test tones, and it finds the ESP32's tone.

@@ -1,12 +1,12 @@
 // board level tb: the whole basys 3 design pin to pin, serial in to serial
 // out, exactly how host/board_test.py talks to the real board. the uart runs
-// at 16 clocks per bit here instead of 868 so the sim doesn't take all day.
+// at 16 clocks per bit here instead of 521 so the sim doesn't take all day.
 //
 // the serial side is bit banged straight from the 8N1 definition in this
 // file, not built out of the design's own uart_rx/uart_tx, so a shared
 // mistake can't cancel out.
 //
-//   1. ID reads back 0xDDC00200
+//   1. ID reads back 0xDDC00300
 //   2. config writes read back, LOG2R ignores an illegal value (7)
 //   3. CLEAR + SRC_EN, wait for the capture fifo to fill and stall the whole
 //      chain, then read 64 samples. the fifo is only 16 deep here, so 48 of
@@ -14,9 +14,11 @@
 //   4. CLEAR again, the first 8 come out the same again (repeatable)
 //   5. 40 more CLEARs with the fifo full, clocks at a random phase each time
 //   6. CLEAR with SRC_EN off leaves the fifo empty
+//   7. switch to the analog input (tb/fake_xadc.sv), 0.75 V and 0.25 V come
+//      out as +half and -half scale, then back to the tone, still bit exact
 //
 // xsim (from the repo root, vector + .mem files must be in the run dir):
-//   xvlog -sv rtl/*.sv rtl/uart/*.sv tb/axis_check.sv tb/tb_ddc_uart_top.sv
+//   xvlog -sv rtl/*.sv rtl/uart/*.sv tb/axis_check.sv tb/fake_xadc.sv tb/tb_ddc_uart_top.sv
 //   xelab tb_ddc_uart_top -s top_sim
 //   xsim top_sim -R
 
@@ -31,7 +33,7 @@ module tb_ddc_uart_top;
     logic clk = 0;
     always #5 clk = ~clk;
 
-    logic        btnC = 1, RsRx = 1, RsTx;
+    logic        btnC = 1, RsRx = 1, RsTx, vauxp6 = 0, vauxn6 = 0;
     logic [15:0] led;
 
     ddc_uart_top #(.CLKS_PER_BIT(CPB), .CAP_DEPTH(CAP)) dut (.*);
@@ -105,6 +107,28 @@ module tb_ddc_uart_top;
         end
     endtask
 
+    // nco at 0 so a steady voltage comes out as a steady i. 3 fifos full, the
+    // filters have settled by the last one
+    task automatic adc_level(input real volts, input int want_i);
+        logic [31:0] w;
+        int          i, q;
+        dut.u_adc.u_xadc.ain = volts;
+        reg_write(8'h04, 32'h7);             // CLEAR + SRC_EN + SRC_ADC
+        for (int k = 0; k < 3; k++) begin
+            w = 0;
+            while (w < CAP) reg_read(8'h18, w);
+            for (int s = 0; s < CAP; s++) begin
+                reg_read(8'h1C, w);
+                i = $signed(w[15:0]);
+                q = $signed(w[31:16]);
+                if (k == 2 && (i - want_i > 8 || want_i - i > 8 || q > 8 || q < -8)) begin
+                    $display("FAIL adc at %0.2f V: got i %0d q %0d, want %0d and 0", volts, i, q, want_i);
+                    errors++;
+                end
+            end
+        end
+    endtask
+
     // ---- the test ----
     logic [31:0] cfg_nco, cfg_log2r, cfg_a, cfg_b, d;
     logic [31:0] want [64];
@@ -122,7 +146,7 @@ module tb_ddc_uart_top;
 
         // 1
         reg_read(8'h00, d);
-        check("ID", d, 32'hDDC0_0200);
+        check("ID", d, 32'hDDC0_0300);
         reg_read(8'h0C, d);
         check("LOG2R reset value", d, 5);
 
@@ -180,6 +204,20 @@ module tb_ddc_uart_top;
         #5000;
         reg_read(8'h18, d); check("CAP_COUNT, source off", d, 0);
         reg_read(8'h1C, d); check("CAP_DATA, source off", d, 0);
+
+        // 7. analog input
+        reg_write(8'h08, 0);
+        reg_write(8'h0C, 4);
+        adc_level(0.75, 16384);
+        reg_read(8'h04, d); check("CTRL on the adc", d, 32'h6);
+        adc_level(0.25, -16384);
+        reg_write(8'h08, cfg_nco);
+        reg_write(8'h0C, cfg_log2r);
+        reg_write(8'h04, 32'h3);
+        for (int k = 0; k < 24; k++) begin
+            reg_read(8'h1C, d);
+            check($sformatf("back on the tone, sample %0d", k), d, want[k]);
+        end
 
         errors += chk_src.errors + chk_out.errors;
         if (errors == 0) $display("PASS tb_ddc_uart_top");

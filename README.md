@@ -8,7 +8,8 @@ Digital down converter in SystemVerilog on a Basys 3: real samples in at
 valid/ready streaming, configured over AXI4-Lite from a second 60 MHz clock.
 Every stage is checked
 bit for bit against a fixed point python model, and the board checks
-itself the same way over serial with an on chip test signal.
+itself the same way over serial with an on chip test signal. It also takes a
+real analog signal, through the ADC built into the fpga.
 
 ## at a glance
 
@@ -24,18 +25,20 @@ itself the same way over serial with an on chip test signal.
 | verified against | a bit exact python model (ints only), per block vectors + whole chain + board level |
 | verification | self checking tb for every block in this repo (the uart rx/tx tbs are in the [aes repo](https://github.com/cvanegas98/aes128-axi-fpga)), randomized valid/ready stalls incl. long holds, spot mutation tested |
 | on hardware | two tone on chip source -> ddc -> 4096 sample capture fifo -> serial: 5000 samples at each of R = 16/32/64 bit exact vs the model, 0 mismatches, including the ones made after the full fifo stalled the ddc |
-| area | whole board design post route: 1430 LUT (6.9%), 48 LUTRAM, 1742 FF (4.2%), 10 BRAM (20%), 4 DSP (4.4%), 1 MMCM |
-| timing | closes at 100 MHz: WNS +1.906 ns, WHS +0.035 ns, 0 failing endpoints. ddc_core by itself meets 166.7 MHz, up from about 120 after fixing the slowest path |
+| real signal | 20 kHz sine from an ESP32 -> the fpga's own ADC (XADC, 12 bit, 961.5 ksps) -> ddc: found at 19.95 kHz, 62 dB over everything more than 300 Hz away from it |
+| area | whole board design post route: 1444 LUT (6.9%), 48 LUTRAM, 1757 FF (4.2%), 10 BRAM (20%), 4 DSP (4.4%), 1 MMCM, the XADC |
+| timing | closes at 100 MHz: WNS +1.222 ns, WHS +0.034 ns, 0 failing endpoints. ddc_core by itself meets 166.7 MHz, up from about 120 after fixing the slowest path |
 
 Vivado 2019.2, part xc7a35tcpg236-1. No IP cores, the whole design is the
 .sv files and two .mem files in this repo.
 
 ## what it is
 
-    tone_source --> nco_mixer --> cic_decim --> comp_fir --> capture fifo
-     (2 tones)      (x e^-jwt)    (/16..64)     (/2)         (4096 deep)
-                         ^             ^                          |
-                         '- cfg_cdc <- ddc_regs (AXI4-Lite) <-----'
+    tone_source --.
+    xadc_source --+-> nco_mixer --> cic_decim --> comp_fir --> capture fifo
+     (pick one)       (x e^-jwt)    (/16..64)     (/2)         (4096 deep)
+                          ^             ^                          |
+                          '- cfg_cdc <- ddc_regs (AXI4-Lite) <-----'
                                    ^
                 RsRx/RsTx <-> uart_axil_bridge  ('W' / 'R' commands)
 
@@ -43,7 +46,7 @@ ddc_core is the ddc itself (nco_mixer + cic_decim + comp_fir). Everything
 else is there to drive it on the board. The top row runs at 100 MHz and
 everything under it at 60 MHz, so the clocks meet in two places, cfg_cdc and
 the capture fifo. The rest of the parts: the tone source stands in for an
-adc, the fifo catches the output at full speed, and the bridge lets a
+adc (so the output can be checked bit for bit), xadc_source is a real one,  the fifo catches the output at full speed, and the bridge lets a
 python script on the pc read and write registers.
 
 docs/design.md has the details: fixed point format at every point, why
@@ -53,8 +56,8 @@ each width is what it is, the handshake rules, and the board plan.
 
 | offset | name      | access | what                                     |
 |--------|-----------|--------|------------------------------------------|
-| 0x00   | ID        | ro     | 0xDDC00200                               |
-| 0x04   | CTRL      | rw     | bit0 CLEAR, bit1 SRC_EN, sends settings  |
+| 0x00   | ID        | ro     | 0xDDC00300                               |
+| 0x04   | CTRL      | rw     | bit0 CLEAR, bit1 SRC_EN, bit2 SRC_ADC    |
 | 0x08   | NCO_INC   | rw     | f_nco = NCO_INC * 100 MHz / 2^32         |
 | 0x0C   | LOG2R     | rw     | 4/5/6 (R = 16/32/64), others ignored     |
 | 0x10   | SRC_INC_A | rw     | test tone A step                         |
@@ -100,20 +103,24 @@ it on every push.
   whole and not before the two synchronizer flops are done.
 - **tb_ddc_regs**: every register through a slow axi master, AW and W in any
   order, settings can't move while they're crossing, assertions that a response holds until it's taken.
+- **tb_xadc_source**: random voltages through a stand in for the XADC
+  (tb/fake_xadc.sv), every sample right and exactly 104 clocks apart, and what
+  happens when the ddc stops taking them.
 - **tb_uart_axil_bridge**: 300 random reads and writes against a slow axi
   slave, junk bytes between commands, assertions on the request side.
 - **tb_ddc_uart_top**: the board design pin to pin through a bit banged
   uart, same steps as the board script. the capture fifo is only 16 deep
   here, so it fills, stalls the whole chain back to the tone source, and 48
   of the 64 checked samples come after a stall. then 40 more CLEARs with the
-  two clocks lined up differently each time.
+  two clocks lined up differently each time, then the analog input.
 
 The datapath tbs randomly drop valid and ready, and sometimes hold ready low for
 50-200 clocks so a finished output has to wait past the next one. Without
 the long holds, deleting the output-full backpressure in the cic or fir
 still passed - with them, it fails. Rounding, saturation and handshake
 mutants were all checked to fail the tbs, and so were 39 more in the
-stream handshakes, clock crossings, registers, tone source, bridge and the fifo's backpressure.
+stream handshakes, clock crossings, registers, both sources, bridge and the fifo's
+backpressure.
 Two of those (settings grabbed too early) got past tb_cfg_cdc at first, so it
 has a check for that now. A sim can't show real metastability, that part is
 on the two flop synchronizers, the timing constraints and vivado's
@@ -133,6 +140,15 @@ the same test in the python model:
 
 ![two tone test in the python model](docs/model_two_tone.png)
 
+a real signal, a 20 kHz tone from an ESP32 into the analog input:
+
+![ESP32 tone captured through the XADC](docs/adc_capture.png)
+
+the setup. ESP32 on the right makes the tone, two resistors on the breadboard
+bring it under 1 V, and it goes into the JXADC header on the left:
+
+![ESP32, breadboard and basys 3](docs/adc_setup.jpg)
+
 - docs/response.png: whole chain response at R = 16/32/64. passband flat to
   +-0.011 dB, fir stopband 87 dB, worst alias 63 dB down.
 - docs/nco_sfdr.png: 71.7 dBc SFDR at 12.35 MHz, limited by 12 bit phase
@@ -143,10 +159,12 @@ the same test in the python model:
   settings as the board's default test (nco 10 MHz, tone A at
   10.3 MHz shows at +300 kHz, tone B at 17 MHz is gone), next biggest thing
   75 dB down.
+- docs/adc_capture.png: from the board. the tone is at -18.0 dBFS, I expected
+  about -17. the noise drops off at the edges because that's the ddc's filter.
 
 post route on the xc7a35t-1, whole board design (ddc + tone source +
-capture fifo + uart): 1430 LUT, 48 LUTRAM, 1742 FF, 10 BRAM, 4 DSP, 1 MMCM. timing
-closes at 100 MHz with +1.906 ns setup slack and +0.035 ns hold slack.
+analog input + capture fifo + uart): 1444 LUT, 48 LUTRAM, 1757 FF, 10 BRAM, 4 DSP,
+1 MMCM. timing closes at 100 MHz with +1.222 ns setup slack and +0.034 ns hold slack.
 ddc_core by itself went from about 120 MHz to 166.7 by negating after the
 mixer's q multiply instead of before (docs/design.md has the sweep). most
 of the BRAM is the test harness: the 4096 x 32 capture fifo and the tone
@@ -164,7 +182,7 @@ python (numpy, matplotlib for the plots):
 sims, gui: Tools > Run Tcl Script on vivado/create_project.tcl, then Run
 Simulation (default top is tb_ddc_core, every tb is in sim_1 and self
 checking). terminal: `vivado -mode batch -source vivado/run_all_tbs.tcl`
-runs all ten and prints PASS/FAIL for each. `bash scripts/run_verilator.sh`
+runs all eleven and prints PASS/FAIL for each. `bash scripts/run_verilator.sh`
 does the same in verilator (5.054 or newer), and github actions runs it on every push.
 
 board:
@@ -174,7 +192,21 @@ board:
     pip install pyserial numpy
     python host/board_test.py COM5 --all --plot
 
-result on my board (Dec 21, two clocks): ID reads back, config reads back, the fifo
+real signal (needs an ESP32, a 4.7k and a 1k resistor, the wiring is at the
+top of host/esp32_tone/esp32_tone.ino):
+
+    python host/adc_test.py COM5 --plot
+
+it finds the ESP32's 20 kHz tone, checks that moving the nco 2 kHz moves the
+tone 2 kHz the other way, and that it's gone when tuned 100 kHz away. on my
+board (Dec 23):
+
+    ID register                        ok 0xddc00300
+    tone found                         ok at 19948 Hz, -18.0 dBFS, 61.7 dB over the next thing
+    nco -2000 Hz moves it +2000 Hz     ok moved +1997 Hz
+    gone when tuned 100 kHz away       ok -86.9 dBFS left
+
+result of board_test.py on my board (Dec 23): ID reads back, config reads back, the fifo
 fills to 4096 and stalls the ddc, and 5000 samples at each of R = 16, 32 and
 64 match the model bit for bit. the last 904 of those were made after the
 stall. the plots land in docs/board_capture_R16/32/64.png. (at R = 64 tone A

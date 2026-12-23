@@ -1,9 +1,10 @@
 // AXI4-Lite register block for the ddc and the board's test hooks.
 //
-//   0x00 ID         ro  0xDDC00200
+//   0x00 ID         ro  0xDDC00300
 //   0x04 CTRL       rw  bit0 CLEAR (write 1 = reset the datapath, source and
 //                       capture fifo, reads 0)
-//                       bit1 SRC_EN (tone source runs)
+//                       bit1 SRC_EN (the source runs)
+//                       bit2 SRC_ADC (0 = tone source, 1 = analog input)
 //                       any write here also sends all the settings below to
 //                       the ddc. until then they just sit here
 //   0x08 NCO_INC    rw  nco phase step, f = NCO_INC * 100 MHz / 2^32
@@ -52,6 +53,7 @@ module ddc_regs (
     input  logic        cfg_busy,
     output logic        clear,        // CLEAR from the last CTRL write
     output logic        src_en,
+    output logic        src_adc,
     output logic [31:0] nco_inc,
     output logic [2:0]  log2r,
     output logic [31:0] src_inc_a,
@@ -63,7 +65,7 @@ module ddc_regs (
     output logic        cap_rd
 );
 
-    localparam logic [31:0] ID = 32'hDDC0_0200;
+    localparam logic [31:0] ID = 32'hDDC0_0300;
 
     logic       wr, rd_pend, rd_was_cap;
     logic [4:0] rd_addr;
@@ -85,6 +87,7 @@ module ddc_regs (
             cfg_send     <= 1'b0;
             clear        <= 1'b0;
             src_en       <= 1'b0;
+            src_adc      <= 1'b0;
             nco_inc      <= '0;
             log2r        <= 3'd5;
             src_inc_a    <= '0;
@@ -103,6 +106,7 @@ module ddc_regs (
                     3'd1: begin
                         clear    <= s_axi_wdata[0];
                         src_en   <= s_axi_wdata[1];
+                        src_adc  <= s_axi_wdata[2];
                         cfg_send <= 1'b1;
                     end
                     3'd2: nco_inc <= s_axi_wdata;
@@ -127,7 +131,7 @@ module ddc_regs (
                 s_axi_rvalid <= 1'b1;
                 case (rd_addr[4:2])
                     3'd0: s_axi_rdata <= ID;
-                    3'd1: s_axi_rdata <= {30'd0, src_en, 1'b0};
+                    3'd1: s_axi_rdata <= {29'd0, src_adc, src_en, 1'b0};
                     3'd2: s_axi_rdata <= nco_inc;
                     3'd3: s_axi_rdata <= {29'd0, log2r};
                     3'd4: s_axi_rdata <= src_inc_a;
