@@ -144,6 +144,11 @@ a real signal, a 20 kHz tone from an ESP32 into the analog input:
 
 ![ESP32 tone captured through the XADC](docs/adc_capture.png)
 
+the setup. ESP32 on the right makes the tone, two resistors on the breadboard
+bring it under 1 V, and it goes into the JXADC header on the left:
+
+![ESP32, breadboard and basys 3](docs/adc_setup.jpg)
+
 - docs/response.png: whole chain response at R = 16/32/64. passband flat to
   +-0.011 dB, fir stopband 87 dB, worst alias 63 dB down.
 - docs/nco_sfdr.png: 71.7 dBc SFDR at 12.35 MHz, limited by 12 bit phase
