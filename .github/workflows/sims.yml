@@ -36,6 +36,10 @@ jobs:
       - name: model vs the float version
         run: python model/check_float.py
 
+      - name: lint, any warning fails
+        shell: bash -el {0}
+        run: bash scripts/lint.sh
+
       - name: run all testbenches
         shell: bash -el {0}
         run: bash scripts/run_verilator.sh

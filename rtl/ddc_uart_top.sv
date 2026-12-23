@@ -66,16 +66,17 @@ module ddc_uart_top #(
     logic [31:0] wdata, rdata;
     logic [3:0]  wstrb;
     logic [1:0]  bresp, rresp;
+    logic [2:0]  awprot, arprot;
     logic awvalid, awready, wvalid, wready, bvalid, bready;
     logic arvalid, arready, rvalid, rready;
 
     uart_axil_bridge u_bridge (
         .clk(ctrl_clk), .rst(ctrl_rst),
         .rx_data, .rx_valid, .tx_data, .tx_send, .tx_busy,
-        .m_axi_awaddr(awaddr), .m_axi_awvalid(awvalid), .m_axi_awready(awready),
+        .m_axi_awaddr(awaddr), .m_axi_awprot(awprot), .m_axi_awvalid(awvalid), .m_axi_awready(awready),
         .m_axi_wdata(wdata), .m_axi_wstrb(wstrb), .m_axi_wvalid(wvalid), .m_axi_wready(wready),
         .m_axi_bresp(bresp), .m_axi_bvalid(bvalid), .m_axi_bready(bready),
-        .m_axi_araddr(araddr), .m_axi_arvalid(arvalid), .m_axi_arready(arready),
+        .m_axi_araddr(araddr), .m_axi_arprot(arprot), .m_axi_arvalid(arvalid), .m_axi_arready(arready),
         .m_axi_rdata(rdata), .m_axi_rresp(rresp), .m_axi_rvalid(rvalid), .m_axi_rready(rready)
     );
 
@@ -88,10 +89,10 @@ module ddc_uart_top #(
 
     ddc_regs u_regs (
         .clk(ctrl_clk), .rst(ctrl_rst),
-        .s_axi_awaddr(awaddr), .s_axi_awvalid(awvalid), .s_axi_awready(awready),
+        .s_axi_awaddr(awaddr), .s_axi_awprot(awprot), .s_axi_awvalid(awvalid), .s_axi_awready(awready),
         .s_axi_wdata(wdata), .s_axi_wstrb(wstrb), .s_axi_wvalid(wvalid), .s_axi_wready(wready),
         .s_axi_bresp(bresp), .s_axi_bvalid(bvalid), .s_axi_bready(bready),
-        .s_axi_araddr(araddr), .s_axi_arvalid(arvalid), .s_axi_arready(arready),
+        .s_axi_araddr(araddr), .s_axi_arprot(arprot), .s_axi_arvalid(arvalid), .s_axi_arready(arready),
         .s_axi_rdata(rdata), .s_axi_rresp(rresp), .s_axi_rvalid(rvalid), .s_axi_rready(rready),
         .cfg_send, .cfg_busy, .clear, .src_en, .src_adc, .nco_inc, .log2r, .src_inc_a, .src_inc_b,
         .cap_count, .cap_empty, .cap_dout, .cap_rd

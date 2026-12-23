@@ -156,6 +156,12 @@ Settings don't reach the ddc until CTRL is written, then they all switch on
 the same clock. Change LOG2R / NCO_INC, then CLEAR. CLEAR resets the datapath, the tone
 source and the capture fifo, so every run starts from the same state.
 
+Reset is synchronous, but AXI wants every valid low for the whole reset, also in
+the clock where it starts. So the registers and the bridge put !rst on their valid
+(and the registers on their ready too) on the way out. AWPROT and ARPROT are wired
+through because AXI4-Lite has them, nothing uses the values.
+That and the lint cleanup cost 2 LUTs, and the board is still bit exact at all three R.
+
 ## verification
 
 The python model (model/ddc_model.py) is the judge. It's ints only, no

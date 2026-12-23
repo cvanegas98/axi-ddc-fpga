@@ -18,6 +18,7 @@ module tb_uart_axil_bridge;
     logic [7:0]  rx_data = 0, tx_data;
     logic        rx_valid = 0, tx_send, tx_busy;
     logic [4:0]  m_axi_awaddr, m_axi_araddr;
+    logic [2:0]  m_axi_awprot, m_axi_arprot;
     logic        m_axi_awvalid, m_axi_awready;
     logic [31:0] m_axi_wdata, m_axi_rdata;
     logic [3:0]  m_axi_wstrb;
@@ -40,6 +41,15 @@ module tb_uart_axil_bridge;
     a_ar_held: assert property (@(posedge clk) disable iff (rst)
         (m_axi_arvalid && !m_axi_arready) |=> (m_axi_arvalid && $stable(m_axi_araddr)))
         else begin $display("FAIL AR moved before ARREADY"); errors++; end
+
+    // no requests during reset, not even in the clock it starts in
+    always @(posedge clk or posedge rst) begin
+        #1;
+        if (rst && (m_axi_awvalid || m_axi_wvalid || m_axi_arvalid)) begin
+            $display("FAIL request during reset");
+            errors++;
+        end
+    end
 
     // ---- slow slave, 8 words ----
     logic [31:0] mem [8];
@@ -174,6 +184,26 @@ module tb_uart_axil_bridge;
             $display("FAIL %0d bus transactions for 300 commands", n_wr + n_rd);
             errors++;
         end
+
+        // reset right when a write, then a read, goes out on the bus
+        for (int k = 0; k < 2; k++) begin
+            #1 rx_data = k ? "R" : "W"; rx_valid = 1;
+            @(posedge clk);
+            #1 rx_data = 8'h08;
+            repeat (k ? 1 : 5) @(posedge clk);    // the address, and the data for W
+            #1 rx_valid = 0;
+            if ((k ? m_axi_arvalid : (m_axi_awvalid && m_axi_wvalid)) !== 1'b1) begin
+                $display("FAIL no request to reset, k = %0d", k);
+                errors++;
+            end
+            #2 rst = 1;
+            repeat (3) @(posedge clk);
+            #1 rst = 0;
+        end
+        // and it still takes commands
+        sent.delete();
+        send("R"); send(8'h00);
+        wait_reply(4);
         if (errors == 0) $display("PASS tb_uart_axil_bridge: %0d writes, %0d reads", n_wr, n_rd);
         else             $display("FAIL tb_uart_axil_bridge: %0d errors", errors);
         $finish;
