@@ -26,8 +26,8 @@ real analog signal, through the ADC built into the fpga.
 | verification | self checking tb for every block in this repo (the uart rx/tx tbs are in the [aes repo](https://github.com/cvanegas98/aes128-axi-fpga)), randomized valid/ready stalls incl. long holds, spot mutation tested |
 | on hardware | two tone on chip source -> ddc -> 4096 sample capture fifo -> serial: 5000 samples at each of R = 16/32/64 bit exact vs the model, 0 mismatches, including the ones made after the full fifo stalled the ddc |
 | real signal | 20 kHz sine from an ESP32 -> the fpga's own ADC (XADC, 12 bit, 961.5 ksps) -> ddc: found at 19.95 kHz, 62 dB over everything more than 300 Hz away from it |
-| area | whole board design post route: 1444 LUT (6.9%), 48 LUTRAM, 1757 FF (4.2%), 10 BRAM (20%), 4 DSP (4.4%), 1 MMCM, the XADC |
-| timing | closes at 100 MHz: WNS +1.222 ns, WHS +0.034 ns, 0 failing endpoints. ddc_core by itself meets 166.7 MHz, up from about 120 after fixing the slowest path |
+| area | whole board design post route: 1446 LUT (7.0%), 48 LUTRAM, 1757 FF (4.2%), 10 BRAM (20%), 4 DSP (4.4%), 1 MMCM, the XADC |
+| timing | closes at 100 MHz: WNS +1.249 ns, WHS +0.042 ns, 0 failing endpoints. ddc_core by itself meets 166.7 MHz, up from about 120 after fixing the slowest path |
 
 Vivado 2019.2, part xc7a35tcpg236-1. No IP cores, the whole design is the
 .sv files and two .mem files in this repo.
@@ -163,8 +163,8 @@ bring it under 1 V, and it goes into the JXADC header on the left:
   about -17. the noise drops off at the edges because that's the ddc's filter.
 
 post route on the xc7a35t-1, whole board design (ddc + tone source +
-analog input + capture fifo + uart): 1444 LUT, 48 LUTRAM, 1757 FF, 10 BRAM, 4 DSP,
-1 MMCM. timing closes at 100 MHz with +1.222 ns setup slack and +0.034 ns hold slack.
+analog input + capture fifo + uart): 1446 LUT, 48 LUTRAM, 1757 FF, 10 BRAM, 4 DSP,
+1 MMCM. timing closes at 100 MHz with +1.249 ns setup slack and +0.042 ns hold slack.
 ddc_core by itself went from about 120 MHz to 166.7 by negating after the
 mixer's q multiply instead of before (docs/design.md has the sweep). most
 of the BRAM is the test harness: the 4096 x 32 capture fifo and the tone
@@ -176,7 +176,7 @@ name and folder path out of them):
 - [timing.rpt](docs/reports/timing.rpt): every constraint met, and the slowest paths
 - [utilization.rpt](docs/reports/utilization.rpt), and
   [utilization_by_block.rpt](docs/reports/utilization_by_block.rpt). the ddc itself
-  is 984 LUT, 1153 FF, 4 BRAM and all 4 DSP
+  is 986 LUT, 1153 FF, 4 BRAM and all 4 DSP
 - [cdc.rpt](docs/reports/cdc.rpt): every signal that crosses between the clocks. no
   critical ones, docs/design.md goes through the warnings
 
