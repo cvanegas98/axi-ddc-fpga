@@ -11,7 +11,7 @@ mkdir -p "$work"
 cp "$repo"/vectors/*.txt "$repo"/rtl/*.mem "$work"   # tbs open these by bare name
 
 fail=0
-for tb in tb_nco_mixer tb_cic_decim tb_comp_fir tb_ddc_core \
+for tb in tb_nco_mixer tb_cic_decim tb_comp_fir tb_fm_demod tb_ddc_core \
           tb_tone_source tb_async_fifo tb_cfg_cdc tb_ddc_regs tb_xadc_source tb_uart_axil_bridge tb_ddc_uart_top; do
     if ! verilator --binary --timing --assert -Wno-fatal -Wno-WIDTH -j 0 \
             --Mdir "$work/obj_$tb" --top-module $tb -o sim \

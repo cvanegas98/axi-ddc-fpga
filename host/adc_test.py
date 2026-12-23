@@ -75,7 +75,7 @@ def main():
 
     b = Board(a.port)
     v = b.read(ID)
-    step("ID register", v == 0xDDC00300, "0x%08x" % v)
+    step("ID register", v == 0xDDC00400, "0x%08x" % v)
 
     z = capture(b, a.f)
     f0, lvl, over = find_tone(z)

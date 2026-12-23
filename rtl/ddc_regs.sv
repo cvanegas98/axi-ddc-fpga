@@ -1,10 +1,12 @@
 // AXI4-Lite register block for the ddc and the board's test hooks.
 //
-//   0x00 ID         ro  0xDDC00300
+//   0x00 ID         ro  0xDDC00400
 //   0x04 CTRL       rw  bit0 CLEAR (write 1 = reset the datapath, source and
 //                       capture fifo, reads 0)
 //                       bit1 SRC_EN (the source runs)
 //                       bit2 SRC_ADC (0 = tone source, 1 = analog input)
+//                       bit3 FM (the fm receiver goes between the ddc and the
+//                       capture fifo)
 //                       any write here also sends all the settings below to
 //                       the ddc. until then they just sit here
 //   0x08 NCO_INC    rw  nco phase step, f = NCO_INC * 100 MHz / 2^32
@@ -13,7 +15,8 @@
 //   0x10 SRC_INC_A  rw  tone A phase step
 //   0x14 SRC_INC_B  rw  tone B phase step
 //   0x18 CAP_COUNT  ro  samples sitting in the capture fifo (0..4096)
-//   0x1C CAP_DATA   ro  pops one captured sample, {q, i}. 0 if empty
+//   0x1C CAP_DATA   ro  pops one captured sample, {q, i}. 0 if empty.
+//                       with FM on, two message samples, {second, first}
 //
 // wstrb is ignored - every register is a whole 32 bit word, the host only
 // ever writes words. slverr never happens, unmapped reads return 0. awprot
@@ -57,6 +60,7 @@ module ddc_regs (
     output logic        clear,        // CLEAR from the last CTRL write
     output logic        src_en,
     output logic        src_adc,
+    output logic        fm,
     output logic [31:0] nco_inc,
     output logic [2:0]  log2r,
     output logic [31:0] src_inc_a,
@@ -68,7 +72,7 @@ module ddc_regs (
     output logic        cap_rd
 );
 
-    localparam logic [31:0] ID = 32'hDDC0_0300;
+    localparam logic [31:0] ID = 32'hDDC0_0400;
 
     logic       wr, rd_pend, rd_was_cap, bvalid, rvalid;
     logic [4:0] rd_addr;
@@ -96,6 +100,7 @@ module ddc_regs (
             clear        <= 1'b0;
             src_en       <= 1'b0;
             src_adc      <= 1'b0;
+            fm           <= 1'b0;
             nco_inc      <= '0;
             log2r        <= 3'd5;
             src_inc_a    <= '0;
@@ -115,6 +120,7 @@ module ddc_regs (
                         clear    <= s_axi_wdata[0];
                         src_en   <= s_axi_wdata[1];
                         src_adc  <= s_axi_wdata[2];
+                        fm       <= s_axi_wdata[3];
                         cfg_send <= 1'b1;
                     end
                     3'd2: nco_inc <= s_axi_wdata;
@@ -139,7 +145,7 @@ module ddc_regs (
                 rvalid  <= 1'b1;
                 case (rd_addr[4:2])
                     3'd0: s_axi_rdata <= ID;
-                    3'd1: s_axi_rdata <= {29'd0, src_adc, src_en, 1'b0};
+                    3'd1: s_axi_rdata <= {28'd0, fm, src_adc, src_en, 1'b0};
                     3'd2: s_axi_rdata <= nco_inc;
                     3'd3: s_axi_rdata <= {29'd0, log2r};
                     3'd4: s_axi_rdata <= src_inc_a;

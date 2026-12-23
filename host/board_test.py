@@ -5,11 +5,12 @@ bit exact model.
   python host/board_test.py COM5                 default two tone test, R = 16
   python host/board_test.py COM5 --all           default test at R = 16, 32, 64
   python host/board_test.py COM5 --nco 24e6 --fa 23.9e6 --fb 26.5e6 --log2r 5
+  python host/board_test.py COM5 --fm            the fm receiver, on two test tones
   python host/board_test.py COM5 --plot          also save a spectrum in docs/
 
 Protocol (uart_axil_bridge): 'W' addr d3 d2 d1 d0 -> 'k',  'R' addr -> d3 d2 d1 d0.
 Order of the bring-up, so the first thing that fails says what's broken:
-  1. ID reads 0xDDC00300            (serial link + bridge + register block)
+  1. ID reads 0xDDC00400            (serial link + bridge + register block)
   2. config writes read back         (write path)
   3. CLEAR + SRC_EN, CAP_COUNT = 4096 (the settings crossed over, the datapath is moving)
   4. N samples match the model       (the datapath is right)
@@ -28,7 +29,7 @@ import serial
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "model"))
 import ddc_model as m                     # noqa: E402
-from gen_vectors import BOARD, board_expected   # noqa: E402
+from gen_vectors import BOARD, FM_BOARD, board_expected, fm_expected   # noqa: E402
 
 ID, CTRL, NCO_INC, LOG2R, SRC_INC_A, SRC_INC_B, CAP_COUNT, CAP_DATA = range(0, 32, 4)
 
@@ -59,8 +60,8 @@ def step(name, ok, detail=""):
         sys.exit(1)
 
 
-def run(b, n, log2r, f_nco, f_a, f_b, plot=False):
-    print("R = %d, nco %.4g MHz, tone A %.4g MHz, tone B %.4g MHz, %d samples"
+def run(b, n, log2r, f_nco, f_a, f_b, plot=False, fm=False):
+    print(("fm receiver, " if fm else "") + "R = %d, nco %.4g MHz, tone A %.4g MHz, tone B %.4g MHz, %d samples"
           % (1 << log2r, f_nco / 1e6, f_a / 1e6, f_b / 1e6, n))
     cfg = {NCO_INC: m.freq_to_inc(f_nco), LOG2R: log2r,
            SRC_INC_A: m.freq_to_inc(f_a), SRC_INC_B: m.freq_to_inc(f_b)}
@@ -69,12 +70,12 @@ def run(b, n, log2r, f_nco, f_a, f_b, plot=False):
     bad = [a for a, v in cfg.items() if b.read(a) != v]
     step("config reads back", not bad, "" if not bad else "regs %s" % bad)
 
-    b.write(CTRL, 0x3)                     # CLEAR + SRC_EN
+    b.write(CTRL, 0xB if fm else 0x3)      # CLEAR + SRC_EN, and FM
     time.sleep(0.05)
     cnt = b.read(CAP_COUNT)
     step("capture fifo full, ddc stalled", cnt == 4096, "(%d samples waiting)" % cnt)
 
-    want = board_expected(n, log2r, f_nco, f_a, f_b)
+    want = (fm_expected if fm else board_expected)(n, log2r, f_nco, f_a, f_b)
     got = [b.read(CAP_DATA) for _ in range(n)]
     errs = [k for k in range(n) if got[k] != want[k]]
     step("%d samples bit exact vs model" % n, not errs,
@@ -125,13 +126,19 @@ def main():
     p.add_argument("--fa", type=float, default=BOARD["f_a"])
     p.add_argument("--fb", type=float, default=BOARD["f_b"])
     p.add_argument("--all", action="store_true", help="run the default test at every R")
+    p.add_argument("--fm", action="store_true", help="check the fm receiver instead")
     p.add_argument("--plot", action="store_true")
     a = p.parse_args()
 
     b = Board(a.port)
     print("bring-up")
     v = b.read(ID)
-    step("ID register", v == 0xDDC00300, "0x%08x" % v)
+    step("ID register", v == 0xDDC00400, "0x%08x" % v)
+
+    if a.fm:
+        run(b, a.n, fm=True, **FM_BOARD)
+        print("PASS")
+        return
 
     for log2r in ((4, 5, 6) if a.all else (a.log2r,)):
         run(b, a.n, log2r, a.nco, a.fa, a.fb, a.plot)
