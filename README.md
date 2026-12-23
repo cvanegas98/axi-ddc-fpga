@@ -8,7 +8,8 @@ Digital down converter in SystemVerilog on a Basys 3: real samples in at
 valid/ready streaming, configured over AXI4-Lite from a second 60 MHz clock.
 Every stage is checked
 bit for bit against a fixed point python model, and the board checks
-itself the same way over serial with an on chip test signal.
+itself the same way over serial with an on chip test signal. It also takes a
+real analog signal, through the ADC built into the fpga.
 
 ## at a glance
 
@@ -24,8 +25,9 @@ itself the same way over serial with an on chip test signal.
 | verified against | a bit exact python model (ints only), per block vectors + whole chain + board level |
 | verification | self checking tb for every block in this repo (the uart rx/tx tbs are in the [aes repo](https://github.com/cvanegas98/aes128-axi-fpga)), randomized valid/ready stalls incl. long holds, spot mutation tested |
 | on hardware | two tone on chip source -> ddc -> 4096 sample capture fifo -> serial: 5000 samples at each of R = 16/32/64 bit exact vs the model, 0 mismatches, including the ones made after the full fifo stalled the ddc |
-| area | whole board design post route: 1430 LUT (6.9%), 48 LUTRAM, 1742 FF (4.2%), 10 BRAM (20%), 4 DSP (4.4%), 1 MMCM |
-| timing | closes at 100 MHz: WNS +1.906 ns, WHS +0.035 ns, 0 failing endpoints. ddc_core by itself meets 166.7 MHz, up from about 120 after fixing the slowest path |
+| real signal | 20 kHz sine from an ESP32 -> the fpga's own ADC (XADC, 12 bit, 961.5 ksps) -> ddc: found at 19.95 kHz, 62 dB over everything more than 300 Hz away from it |
+| area | whole board design post route: 1444 LUT (6.9%), 48 LUTRAM, 1757 FF (4.2%), 10 BRAM (20%), 4 DSP (4.4%), 1 MMCM, the XADC |
+| timing | closes at 100 MHz: WNS +1.222 ns, WHS +0.034 ns, 0 failing endpoints. ddc_core by itself meets 166.7 MHz, up from about 120 after fixing the slowest path |
 
 Vivado 2019.2, part xc7a35tcpg236-1. No IP cores, the whole design is the
 .sv files and two .mem files in this repo.
@@ -138,6 +140,10 @@ the same test in the python model:
 
 ![two tone test in the python model](docs/model_two_tone.png)
 
+a real signal, a 20 kHz tone from an ESP32 into the analog input:
+
+![ESP32 tone captured through the XADC](docs/adc_capture.png)
+
 - docs/response.png: whole chain response at R = 16/32/64. passband flat to
   +-0.011 dB, fir stopband 87 dB, worst alias 63 dB down.
 - docs/nco_sfdr.png: 71.7 dBc SFDR at 12.35 MHz, limited by 12 bit phase
@@ -148,10 +154,12 @@ the same test in the python model:
   settings as the board's default test (nco 10 MHz, tone A at
   10.3 MHz shows at +300 kHz, tone B at 17 MHz is gone), next biggest thing
   75 dB down.
+- docs/adc_capture.png: from the board. the tone is at -18.0 dBFS, I expected
+  about -17. the noise drops off at the edges because that's the ddc's filter.
 
 post route on the xc7a35t-1, whole board design (ddc + tone source +
-capture fifo + uart): 1430 LUT, 48 LUTRAM, 1742 FF, 10 BRAM, 4 DSP, 1 MMCM. timing
-closes at 100 MHz with +1.906 ns setup slack and +0.035 ns hold slack.
+analog input + capture fifo + uart): 1444 LUT, 48 LUTRAM, 1757 FF, 10 BRAM, 4 DSP,
+1 MMCM. timing closes at 100 MHz with +1.222 ns setup slack and +0.034 ns hold slack.
 ddc_core by itself went from about 120 MHz to 166.7 by negating after the
 mixer's q multiply instead of before (docs/design.md has the sweep). most
 of the BRAM is the test harness: the 4096 x 32 capture fifo and the tone
@@ -185,10 +193,15 @@ top of host/esp32_tone/esp32_tone.ino):
     python host/adc_test.py COM5 --plot
 
 it finds the ESP32's 20 kHz tone, checks that moving the nco 2 kHz moves the
-tone 2 kHz the other way, and that it's gone when tuned 100 kHz away. not run on
-the board yet.
+tone 2 kHz the other way, and that it's gone when tuned 100 kHz away. on my
+board (Dec 23):
 
-result on my board (Dec 21, two clocks): ID reads back, config reads back, the fifo
+    ID register                        ok 0xddc00300
+    tone found                         ok at 19948 Hz, -18.0 dBFS, 61.7 dB over the next thing
+    nco -2000 Hz moves it +2000 Hz     ok moved +1997 Hz
+    gone when tuned 100 kHz away       ok -86.9 dBFS left
+
+result of board_test.py on my board (Dec 23): ID reads back, config reads back, the fifo
 fills to 4096 and stalls the ddc, and 5000 samples at each of R = 16, 32 and
 64 match the model bit for bit. the last 904 of those were made after the
 stall. the plots land in docs/board_capture_R16/32/64.png. (at R = 64 tone A
