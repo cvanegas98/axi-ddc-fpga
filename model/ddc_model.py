@@ -15,10 +15,12 @@ The chain, and the format at each step (Qm.n = m integer bits incl. sign):
    -> comp fir:     32 tap inverse sinc, decimate by 2,
                     18b coefs, rounded + saturated              Q1.15, 16b
 
-Total decimation is 2R. Every stage is a function on a list of ints so the
+Total decimation is 2R. The fm receiver (fm_demod) goes after all of that.
+Every stage is a function on a list of ints so the
 testbenches can be fed per stage vectors too.
 """
 
+import math
 import os
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -146,6 +148,42 @@ def ddc(x, phase_inc, log2r):
     i, q = nco_mix(x, phase_inc)
     i, q = cic(i, log2r), cic(q, log2r)
     return fir(i), fir(q)
+
+
+# ---- fm receiver ----
+ANGLE_W = 20                    # 2^20 = one full turn
+ATAN = [round(math.atan(2.0 ** -k) / (2 * math.pi) * (1 << ANGLE_W)) for k in range(16)]
+
+
+def cordic_angle(i, q):
+    """atan2(q, i) in 2^20ths of a turn. turns the point towards angle 0 in 16
+    smaller and smaller steps and adds up how far it had to go. 4 extra low
+    bits on x and y so the shifts don't lose much."""
+    x, y, a = i << 4, q << 4, 0
+    if x < 0:                               # the steps only cover the right half
+        x, y, a = -x, -y, 1 << (ANGLE_W - 1)
+    for k in range(16):
+        if y >= 0:
+            x, y, a = x + (y >> k), y - (x >> k), a + ATAN[k]
+        else:
+            x, y, a = x - (y >> k), y + (x >> k), a - ATAN[k]
+    return wrap(a, ANGLE_W)
+
+
+def fm_demod(i, q):
+    """message samples, one per 4 inputs. how far the angle turned since the
+    last sample is the frequency, 4 of those get added up (= averaged). the top
+    16 bits come out, so 65536 is the ddc's output rate."""
+    out = []
+    last = total = 0
+    for n, (ii, qq) in enumerate(zip(i, q)):
+        a = cordic_angle(ii, qq)
+        total += wrap(a - last, ANGLE_W)
+        last = a
+        if n % 4 == 3:
+            out.append(total >> 6)
+            total = 0
+    return out
 
 
 # ---- the board's test source ----

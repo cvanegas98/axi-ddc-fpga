@@ -6,7 +6,7 @@ Every block gets two files:
   <block>_out.txt  one output sample per line:  case a b
 all hex. a/b are the two 16 bit channels (i/q), cfg is whatever that block
 needs per case (phase inc for the mixer, log2r for the cic, unused for the
-fir). For ddc_core, a = x, b = log2r, cfg = nco phase inc. The tb resets the
+fir). fm_demod puts two message samples in a and b. For ddc_core, a = x, b = log2r, cfg = nco phase inc. The tb resets the
 dut at the start of every case, same as the model starting from zero.
 
 ddc_uart_top.txt is for the board level tb: first line is
@@ -18,6 +18,7 @@ tone_source.txt is for tb_tone_source: inc_a inc_b, then 5000 samples.
 usage: python model/gen_vectors.py
 """
 
+import math
 import os
 import random
 import ddc_model as m
@@ -117,6 +118,32 @@ def core_cases():
     return cases
 
 
+def fm_cases():
+    # a real looking one: 6000 LSB carrier, 1 kHz message, +-2.5 kHz at 30 ksps
+    ph, fm_i, fm_q = 0.0, [], []
+    for n in range(2400):
+        ph += 2 * math.pi * 2500 / 30048 * math.sin(2 * math.pi * 1000 / 30048 * n)
+        fm_i.append(round(6000 * math.cos(ph)) + random.randint(-20, 20))
+        fm_q.append(round(6000 * math.sin(ph)) + random.randint(-20, 20))
+    c = [-32768, FS, 0, -1, 1]                   # every corner, both axes, and 0,0
+    corners = [(a, b) for a in c for b in c] * 8
+    random.shuffle(corners)
+    # alternating sides = half a turn every time, the most it can ever be
+    flips = [(FS, 5), (-FS, -5)] * 40 + [(FS, 5), (-FS, 40)] * 40
+    cases = []
+    for a, b in [
+        (fm_i, fm_q),
+        (rnd(4000), rnd(4000)),
+        tuple(zip(*corners)),
+        tuple(zip(*flips)),
+        ([random.randint(-9, 9) for _ in range(400)],     # hardly any signal
+         [random.randint(-9, 9) for _ in range(400)]),
+    ]:
+        y = m.fm_demod(a, b)
+        cases.append((0, a, b, y[0::2], y[1::2]))
+    return cases
+
+
 # the default board config, shared with host/board_test.py
 BOARD = dict(log2r=4, f_nco=10.0e6, f_a=10.3e6, f_b=17.0e6)
 
@@ -129,6 +156,18 @@ def board_expected(n, log2r, f_nco, f_a, f_b):
     return [((qq & 0xFFFF) << 16) | (ii & 0xFFFF) for ii, qq in zip(i[:n], q[:n])]
 
 
+# both tones inside the band. they beat against each other, so the angle speeds
+# up and slows down a lot, which is what the fm receiver looks at
+FM_BOARD = dict(log2r=4, f_nco=10.0e6, f_a=10.1e6, f_b=10.35e6)
+
+
+def fm_expected(n, log2r, f_nco, f_a, f_b):
+    """first n words with FM on. two message samples each, {second, first}"""
+    x = m.tone_source((2 << log2r) * (8 * n + 2), m.freq_to_inc(f_a), m.freq_to_inc(f_b))
+    y = m.fm_demod(*m.ddc(x, m.freq_to_inc(f_nco), log2r))
+    return [((b & 0xFFFF) << 16) | (a & 0xFFFF) for a, b in zip(y[0:2 * n:2], y[1:2 * n:2])]
+
+
 def top_vectors():
     """for tb_ddc_uart_top: config line, then the first 64 captured words"""
     b = BOARD
@@ -139,6 +178,15 @@ def top_vectors():
         for w in words:
             f.write("%08x\n" % w)
     print("ddc_uart_top  config + %d captured words" % len(words))
+    # same thing with the fm receiver on, tones from FM_BOARD
+    b = FM_BOARD
+    words = fm_expected(64, **b)
+    with open(os.path.join(OUT, "fm_uart_top.txt"), "w") as f:
+        f.write("%08x %08x %08x %08x\n" % (m.freq_to_inc(b["f_nco"]), b["log2r"],
+                                          m.freq_to_inc(b["f_a"]), m.freq_to_inc(b["f_b"])))
+        for w in words:
+            f.write("%08x\n" % w)
+    print("fm_uart_top   config + %d captured words" % len(words))
 
 
 def tone_vectors():
@@ -161,6 +209,7 @@ def main():
     write("ddc_core", core_cases())
     top_vectors()
     tone_vectors()
+    write("fm_demod", fm_cases())
 
 
 if __name__ == "__main__":
