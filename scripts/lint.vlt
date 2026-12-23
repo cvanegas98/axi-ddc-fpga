@@ -1,0 +1,34 @@
+`verilator_config
+
+// lint warnings I looked at and left on purpose
+
+// the stand in for the fpga's adc is only here so lint knows its ports
+lint_off -file "*/fake_xadc.sv"
+
+// AXI4-Lite says these have to be there. registers are always written as whole
+// words and there's only one kind of access, so nothing looks at them
+lint_off -rule UNUSEDSIGNAL -file "*/ddc_regs.sv" -match "*s_axi_awprot*"
+lint_off -rule UNUSEDSIGNAL -file "*/ddc_regs.sv" -match "*s_axi_arprot*"
+lint_off -rule UNUSEDSIGNAL -file "*/ddc_regs.sv" -match "*s_axi_wstrb*"
+lint_off -rule UNUSEDSIGNAL -file "*/ddc_regs.sv" -match "*s_axi_awaddr*"
+lint_off -rule UNUSEDSIGNAL -file "*/ddc_regs.sv" -match "*rd_addr*"
+
+// ddc_regs always answers OKAY, so the bridge doesn't check
+lint_off -rule UNUSEDSIGNAL -file "*/uart_axil_bridge.sv" -match "*m_axi_bresp*"
+lint_off -rule UNUSEDSIGNAL -file "*/uart_axil_bridge.sv" -match "*m_axi_rresp*"
+// the pc sends a whole address byte, the registers only need 5 bits
+lint_off -rule UNUSEDSIGNAL -file "*/uart_axil_bridge.sv" -match "*addr*"
+
+// a bad stop bit usually means the wrong baud rate, and then no command works
+// anyway. the AES board has an led for it, here the leds are all taken
+lint_off -rule UNUSEDSIGNAL -file "*/ddc_uart_top.sv" -match "*rx_ferr*"
+// starting values for registers. fpga flops really do power up with them
+lint_off -rule PROCASSINIT -file "*/ddc_uart_top.sv"
+
+// the sim version of clk_gen makes its own clock
+lint_off -rule UNUSEDSIGNAL -file "*/clk_gen.sv" -match "*clk100*"
+
+// the adc's low 4 bits are noise, and the mixer rounds its low bits away
+lint_off -rule UNUSEDSIGNAL -file "*/xadc_source.sv" -match "*dout*"
+lint_off -rule UNUSEDSIGNAL -file "*/nco_mixer.sv" -match "*ri*"
+lint_off -rule UNUSEDSIGNAL -file "*/nco_mixer.sv" -match "*rq*"

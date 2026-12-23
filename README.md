@@ -96,12 +96,15 @@ it on every push.
 - **tb_cfg_cdc**: 400 random settings at 4 clock ratios, each one has to land
   whole and not before the two synchronizer flops are done.
 - **tb_ddc_regs**: every register through a slow axi master, AW and W in any
-  order, settings can't move while they're crossing, assertions that a response holds until it's taken.
+  order, settings can't move while they're crossing, assertions that a response
+  holds until it's taken. ends with a reset while a write and a read answer are
+  both waiting, and nothing on the bus is allowed to be up during it.
 - **tb_xadc_source**: random voltages through a stand in for the XADC
   (tb/fake_xadc.sv), every sample right and exactly 104 clocks apart, and what
   happens when the ddc stops taking them.
 - **tb_uart_axil_bridge**: 300 random reads and writes against a slow axi
-  slave, junk bytes between commands, assertions on the request side.
+  slave, junk bytes between commands, assertions on the request side. then a
+  reset right as a request goes out.
 - **tb_ddc_uart_top**: the board design pin to pin through a bit banged
   uart, same steps as the board script. the capture fifo is only 16 deep
   here, so it fills, stalls the whole chain back to the tone source, and 48
@@ -200,6 +203,8 @@ Simulation (default top is tb_ddc_core, every tb is in sim_1 and self
 checking). terminal: `vivado -mode batch -source vivado/run_all_tbs.tcl`
 runs all eleven and prints PASS/FAIL for each. `bash scripts/run_verilator.sh`
 does the same in verilator (5.054 or newer), and github actions runs it on every push.
+`bash scripts/lint.sh` turns every verilator warning on for the rtl and fails on
+any of them. the ones that are fine are in scripts/lint.vlt with the reason.
 
 board:
 
