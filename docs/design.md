@@ -223,8 +223,7 @@ unaccepted samples, and both blocks' output-full backpressure removed all
 make the tbs fail. (the backpressure mutants only died after the long
 stalls were added.)
 
-All 12 pass in Verilator 5.054. The first 11 also passed in Vivado 2019.2 xsim
-before the fm receiver went in.
+All 12 pass in Vivado 2019.2 xsim and in Verilator 5.054.
 
 ## fmax
 
@@ -260,7 +259,9 @@ On the board build (100 MHz) the slack went from +0.838 to +1.906 ns. The
 slowest path there isn't math anymore, it's the capture fifo's full flag. ready
 goes from there back through the fir, cic and mixer with no register on the
 way. A skid buffer would cut that if it ever mattered. (With the
-analog input added it's +1.222 ns, and the slowest path is still that one.)
+analog input added it was +1.222 ns, still that path. With the fm receiver it's
++1.339 ns, and the slowest path is the ddc's reset going to every cic register,
+94% of it is wire.)
 
 ## board plan
 
@@ -291,7 +292,12 @@ analog input added it's +1.222 ns, and the slowest path is still that one.)
      the mixer splits a real tone in two halves, another 6 dB.
    - moving the nco 2 kHz moved it 1997 Hz, and an fft bin is 7 Hz, so that's
      as close as this can see. tuned 100 kHz away what's left is 69 dB lower.
-3. optional upgrade: Pmod AD1 / I2S2 for a faster or audio band adc. not
+3. **fm receiver** (built, works on the board): same wiring, the ESP32 plays a
+   tune on a 20 kHz fm carrier and host/fm_test.py checks what comes out of
+   fm_demod. Dec 23: every note within 0.1 Hz, rests at 29 Hz rms or less where
+   a note is +-2500. The +-2441 Hz it measures is about what averaging 4 does to
+   notes this high.
+4. optional upgrade: Pmod AD1 / I2S2 for a faster or audio band adc. not
    needed for anything above.
 
 ## not done yet / next
@@ -310,3 +316,5 @@ analog input added it's +1.222 ns, and the slowest path is still that one.)
   aes repo has~~ done, tb/axis_check.sv and tb_ddc_core.
 - ~~xsim, vivado and board run with the analog input~~ done Dec 23: 11/11, WNS
   +1.222 ns, still bit exact on the test tones, and it finds the ESP32's tone.
+- ~~xsim, vivado and board run with the fm receiver~~ done Dec 23: 12/12, WNS
+  +1.339 ns, bit exact with it on and off, and every note of the ESP32's tune.
