@@ -34,19 +34,13 @@ Vivado 2019.2, part xc7a35tcpg236-1. No IP cores, the whole design is the
 
 ## what it is
 
-    tone_source --.
-    xadc_source --+-> nco_mixer --> cic_decim --> comp_fir --> capture fifo
-     (pick one)       (x e^-jwt)    (/16..64)     (/2)         (4096 deep)
-                          ^             ^                          |
-                          '- cfg_cdc <- ddc_regs (AXI4-Lite) <-----'
-                                   ^
-                RsRx/RsTx <-> uart_axil_bridge  ('W' / 'R' commands)
+![block diagram](docs/block_diagram.svg)
 
 ddc_core is the ddc itself (nco_mixer + cic_decim + comp_fir). Everything
-else is there to drive it on the board. The top row runs at 100 MHz and
-everything under it at 60 MHz, so the clocks meet in two places, cfg_cdc and
-the capture fifo. The rest of the parts: the tone source stands in for an
-adc (so the output can be checked bit for bit), xadc_source is a real one,  the fifo catches the output at full speed, and the bridge lets a
+else is there to drive it on the board. The two clocks only meet in two
+places, cfg_cdc and the capture fifo. The rest of the parts: the tone source
+stands in for an adc (so the output can be checked bit for bit), xadc_source is
+a real one, the fifo catches the output at full speed, and the bridge lets a
 python script on the pc read and write registers.
 
 docs/design.md has the details: fixed point format at every point, why
@@ -169,6 +163,28 @@ ddc_core by itself went from about 120 MHz to 166.7 by negating after the
 mixer's q multiply instead of before (docs/design.md has the sweep). most
 of the BRAM is the test harness: the 4096 x 32 capture fifo and the tone
 source's sine table.
+
+the vivado reports for that build are in docs/reports (I only took my laptop's
+name and folder path out of them):
+
+- [timing.rpt](docs/reports/timing.rpt): every constraint met, and the slowest paths
+- [utilization.rpt](docs/reports/utilization.rpt), and
+  [utilization_by_block.rpt](docs/reports/utilization_by_block.rpt). the ddc itself
+  is 984 LUT, 1153 FF, 4 BRAM and all 4 DSP
+- [cdc.rpt](docs/reports/cdc.rpt): every signal that crosses between the clocks. no
+  critical ones, docs/design.md goes through the warnings
+
+## what a stall looks like
+
+![the fifo filling up and stalling the ddc](docs/waveform.png)
+
+when the capture fifo is full nothing gets thrown away, every block just waits
+for the one after it. (with the test tones. a real adc can't wait, so there new
+samples are lost.) this is from a simulation of the whole board design at
+R = 16, with the fifo cut down to 16 samples. it takes 53 clocks for the stall to
+get back to the source because the blocks still have room for a few samples.
+after the pc reads one, exactly 32 go in at the front, which is what one
+output costs at R = 16. scripts/plot_wave.py draws it from the simulation's vcd file.
 
 ## running it
 

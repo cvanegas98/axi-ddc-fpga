@@ -21,6 +21,9 @@
 //   xvlog -sv rtl/*.sv rtl/uart/*.sv tb/axis_check.sv tb/fake_xadc.sv tb/tb_ddc_uart_top.sv
 //   xelab tb_ddc_uart_top -s top_sim
 //   xsim top_sim -R
+//
+// +wave saves the start of test 3 in wave.vcd and stops there, that's what
+// scripts/plot_wave.py draws
 
 `timescale 1ns / 1ps
 
@@ -164,6 +167,10 @@ module tb_ddc_uart_top;
         $display("registers done");
 
         // 3
+        if ($test$plusargs("wave")) begin
+            $dumpfile("wave.vcd");
+            $dumpvars(0, dut);
+        end
         reg_write(8'h04, 32'h3);             // CLEAR + SRC_EN
         reg_read(8'h04, d); check("CTRL", d, 32'h2);
         // wait until the fifo is full, then a while longer so the stall
@@ -175,6 +182,7 @@ module tb_ddc_uart_top;
         for (int k = 0; k < 64; k++) begin
             reg_read(8'h1C, d);
             check($sformatf("sample %0d", k), d, want[k]);
+            if (k == 1 && $test$plusargs("wave")) $finish;
         end
         $display("64 captured samples checked");
 
